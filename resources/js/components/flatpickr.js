@@ -11,6 +11,7 @@ const flatpickrLocales = flatpickrLocalesImport.default ?? flatpickrLocalesImpor
 
 import MonthSelect from 'flatpickr/dist/esm/plugins/monthSelect/index.js'
 import WeekSelect from 'flatpickr/dist/esm/plugins/weekSelect/weekSelect.js'
+import { parseTypedDate } from './typed-input.js'
 
 dayjs.extend(advancedFormat)
 dayjs.extend(customParseFormat)
@@ -297,15 +298,58 @@ export default function flatpickrComponent(state, attrs) {
         true,
       )
 
+      const leavesForCalendar = (event) =>
+        pointerInCalendar || (event.relatedTarget && calendar?.contains(event.relatedTarget))
+
+      // flatpickr parses typed text with its own blur and Enter handlers, which
+      // run before any listener on the input itself. Capturing on the wrapper
+      // lets the text be rewritten into the input's format before that happens.
+      this.$el?.addEventListener(
+        'blur',
+        (event) => {
+          if (inputs.includes(event.target) && !leavesForCalendar(event)) {
+            this.normalizeTypedInput(event.target)
+          }
+        },
+        true,
+      )
+
+      this.$el?.addEventListener(
+        'keydown',
+        (event) => {
+          if (event.key === 'Enter' && inputs.includes(event.target)) {
+            this.normalizeTypedInput(event.target)
+          }
+        },
+        true,
+      )
+
       inputs.forEach((input) => {
         input.addEventListener('blur', (event) => {
-          if (pointerInCalendar || (event.relatedTarget && calendar?.contains(event.relatedTarget))) {
+          if (leavesForCalendar(event)) {
             return
           }
 
           this.commitManualInput()
         })
       })
+    },
+
+    normalizeTypedInput: function (input) {
+      if (!this.fp || isRangeMode(this.attrs) || input.value === '') {
+        return
+      }
+
+      if (!this.attrs.allowInput && !this.attrs.timePicker) {
+        return
+      }
+
+      const ownFormat = input === this.fp.altInput ? this.fp.config.altFormat : this.fp.config.dateFormat
+      const parsed = parseTypedDate(this.fp, input.value, [ownFormat, this.fp.config.dateFormat])
+
+      if (parsed) {
+        input.value = this.fp.formatDate(parsed, ownFormat)
+      }
     },
 
     syncStateFromPicker: function () {
@@ -346,8 +390,10 @@ export default function flatpickrComponent(state, attrs) {
         return
       }
 
-      const inputFormat = this.fp.altInput ? this.fp.config.altFormat : this.fp.config.dateFormat
-      const parsed = this.fp.parseDate(inputValue, inputFormat)
+      const formats = this.fp.altInput
+        ? [this.fp.config.altFormat, this.fp.config.dateFormat]
+        : [this.fp.config.dateFormat]
+      const parsed = parseTypedDate(this.fp, inputValue, formats)
 
       if (!parsed) {
         return
