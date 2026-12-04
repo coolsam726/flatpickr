@@ -720,37 +720,56 @@ class Flatpickr extends Field
         return $this->evaluate($this->isSuffixInline);
     }
 
+    /**
+     * The timezone the field shows its value in. A date without a time is a
+     * calendar day, not an instant, so it is never converted.
+     */
+    public function getStateTimezone(): string
+    {
+        return $this->hasTime() ? $this->getTimezone() : config('app.timezone');
+    }
+
+    /**
+     * Parse a value as the field shows it, in the field's timezone.
+     */
     protected function parseToCarbon($state): ?CarbonInterface
     {
-        $component = $this;
+        if ($state instanceof CarbonInterface) {
+            return $state->copy()->setTimezone($this->getStateTimezone());
+        }
 
+        return $this->parseInTimezone($state, $this->getStateTimezone());
+    }
+
+    /**
+     * Parse a value as it is stored, in the app timezone, and convert it to
+     * the timezone the field shows it in.
+     */
+    protected function parseStoredState($state): ?CarbonInterface
+    {
+        if ($state instanceof CarbonInterface) {
+            return $state->copy()->setTimezone($this->getStateTimezone());
+        }
+
+        return $this->parseInTimezone($state, config('app.timezone'))?->setTimezone($this->getStateTimezone());
+    }
+
+    protected function parseInTimezone(mixed $state, string $timezone): ?CarbonInterface
+    {
         try {
-            if ($state instanceof CarbonInterface) {
-                return $state->setTimezone($component->getTimezone());
-            }
-            if ($component->isTimePicker() || ($component->hasTime() && ! $component->hasDate())) {
+            if ($this->isTimePicker() || ($this->hasTime() && ! $this->hasDate())) {
                 // Time-only values keep today's date: «!» would put them on
                 // 1970-01-01, whose UTC offsets differ from today's in many zones.
-                $state = Carbon::createFromFormat($component->getPhpFormat(), (string) $state, config('app.timezone'));
-            } else {
-                // «!» resets every field the format does not mention, so a
-                // date-only «Y-m-d» lands on midnight instead of the current
-                // clock time and is the same value on every save. A date
-                // without a time is read in the field's timezone so the
-                // conversion below cannot move it to the previous day.
-                $state = Carbon::createFromFormat(
-                    '!' . $component->getPhpFormat(),
-                    (string) $state,
-                    $component->hasTime() ? config('app.timezone') : $component->getTimezone(),
-                );
+                return Carbon::createFromFormat($this->getPhpFormat(), (string) $state, $timezone);
             }
 
-            return $state->setTimezone($component->getTimezone());
+            // «!» resets every field the format does not mention, so a
+            // date-only «Y-m-d» lands on midnight instead of the current clock
+            // time and is the same value on every save.
+            return Carbon::createFromFormat('!' . $this->getPhpFormat(), (string) $state, $timezone);
         } catch (InvalidFormatException $exception) {
             try {
-                $state = Carbon::parse($state, config('app.timezone'));
-
-                return $state->setTimezone(config('app.timezone'));
+                return Carbon::parse($state, $timezone);
             } catch (InvalidFormatException $exception) {
                 return null;
             }
@@ -766,24 +785,24 @@ class Flatpickr extends Field
         if ($component->isMultiplePicker()) {
             $conjunction = $this->getConjunction();
             if (is_array($state)) {
-                $state = collect($state)->map(static fn ($date) => $component->parseToCarbon($date));
+                $state = collect($state)->map(static fn ($date) => $component->parseStoredState($date));
             } else {
-                $state = collect([$state])->map(static fn ($date) => $component->parseToCarbon($date));
+                $state = collect([$state])->map(static fn ($date) => $component->parseStoredState($date));
             }
             $state = $state->filter(static fn ($date) => $date instanceof CarbonInterface);
         } elseif ($component->isRangePicker()) {
             $conjunction = $component->getRangeSeparator();
             if (is_array($state)) {
-                $state = collect($state)->map(static fn ($date) => $component->parseToCarbon($date));
+                $state = collect($state)->map(static fn ($date) => $component->parseStoredState($date));
             } else {
-                $state = collect([$state])->map(static fn ($date) => $component->parseToCarbon($date));
+                $state = collect([$state])->map(static fn ($date) => $component->parseStoredState($date));
             }
             $state = $state
                 ->filter(static fn ($date) => $date instanceof CarbonInterface)
                 ->take(2);
         } else {
             $conjunction = null;
-            $state = $component->parseToCarbon($state);
+            $state = $component->parseStoredState($state);
         }
 
         if ($state instanceof CarbonInterface) {
@@ -844,7 +863,7 @@ class Flatpickr extends Field
             try {
                 $res = $component->parseToCarbon($state);
                 if ($res) {
-                    $state = $res;
+                    $state = $res->setTimezone(config('app.timezone'));
                 }
             } catch (InvalidFormatException $exception) {
                 return $state;
@@ -873,7 +892,7 @@ class Flatpickr extends Field
                     return null;
                 }
 
-                $parsed = $parsed->setTimezone($component->getTimezone());
+                $parsed = $parsed->setTimezone(config('app.timezone'));
 
                 if (! $component->isNative()) {
                     return $parsed->format($component->getPhpFormat());
