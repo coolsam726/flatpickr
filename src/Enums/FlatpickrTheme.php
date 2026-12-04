@@ -22,7 +22,11 @@ enum FlatpickrTheme: string
             return $theme;
         }
 
-        return is_string($theme) ? (self::tryFrom($theme) ?? self::DEFAULT) : self::DEFAULT;
+        if (! is_string($theme)) {
+            return self::DEFAULT;
+        }
+
+        return self::tryFrom($theme) ?? self::DEFAULT;
     }
 
     public function getPath(): string
