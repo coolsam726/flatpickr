@@ -10,6 +10,8 @@ use Coolsam\Flatpickr\Enums\FlatpickrMonthSelectorType;
 use Coolsam\Flatpickr\Enums\FlatpickrPosition;
 use Coolsam\Flatpickr\Enums\FlatpickrTheme;
 use Coolsam\Flatpickr\FilamentFlatpickr;
+use DateTime;
+use DateTimeInterface;
 use Filament\Forms\Components\Field;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
@@ -188,6 +190,86 @@ class Flatpickr extends Field
         }
 
         return $this->hasTime() ? 'Y-m-d H:i:s' : 'Y-m-d';
+    }
+
+    /**
+     * The format is written in Flatpickr tokens, which the browser uses as is.
+     * PHP reads several letters differently (Flatpickr «S» is seconds, PHP «S»
+     * the ordinal suffix), so parsing and formatting on the server use this
+     * translation instead.
+     */
+    public function getPhpFormat(): string
+    {
+        return static::flatpickrFormatToPhp(ltrim($this->getFormat(), '!'));
+    }
+
+    public static function flatpickrFormatToPhp(string $format): string
+    {
+        $tokens = [
+            'D' => 'D', 'F' => 'F', 'H' => 'H', 'M' => 'M', 'U' => 'U', 'W' => 'W', 'Y' => 'Y',
+            'd' => 'd', 'i' => 'i', 'j' => 'j', 'l' => 'l', 'm' => 'm', 'n' => 'n', 'w' => 'w', 'y' => 'y',
+            'G' => 'h', 'h' => 'g', 'S' => 's', 's' => 's', 'K' => 'A', 'J' => 'jS',
+            'Z' => 'Y-m-d\TH:i:s.vp',
+        ];
+
+        $php = '';
+        $length = strlen($format);
+
+        for ($i = 0; $i < $length; $i++) {
+            $char = $format[$i];
+
+            if ($char === '\\') {
+                $php .= '\\' . ($format[++$i] ?? '\\');
+
+                continue;
+            }
+
+            if (isset($tokens[$char])) {
+                $php .= $tokens[$char];
+
+                continue;
+            }
+
+            // Anything else is a literal for Flatpickr, but may be a token or a
+            // modifier («!», «|», «+», …) for PHP.
+            $php .= (ctype_alpha($char) || str_contains('!|+?*#', $char)) ? '\\' . $char : $char;
+        }
+
+        return $php;
+    }
+
+    /**
+     * Whether a submitted value matches the field's format exactly: no parse
+     * errors and no overflow such as «14:60» or «31/02/2026».
+     */
+    public function matchesFormat(mixed $value): bool
+    {
+        if (! is_string($value)) {
+            return false;
+        }
+
+        $date = DateTime::createFromFormat('!' . $this->getPhpFormat(), $value);
+        $errors = DateTime::getLastErrors();
+
+        return $date !== false && (! $errors || ($errors['error_count'] === 0 && $errors['warning_count'] === 0));
+    }
+
+    /**
+     * Laravel's «date» validation rule.
+     */
+    protected static function passesDateRule(mixed $value): bool
+    {
+        if ($value instanceof DateTimeInterface) {
+            return true;
+        }
+
+        if ((! is_string($value) && ! is_numeric($value)) || strtotime((string) $value) === false) {
+            return false;
+        }
+
+        $date = date_parse((string) $value);
+
+        return checkdate((int) $date['month'], (int) $date['day'], (int) $date['year']);
     }
 
     public function timezone(string | Closure | null $timezone): static
@@ -421,7 +503,7 @@ class Flatpickr extends Field
             return null;
         }
 
-        return $end->format($this->getFormat());
+        return $end->format($this->getPhpFormat());
     }
 
     protected function syncRangeEndField(mixed $state, Set $set): void
@@ -649,7 +731,7 @@ class Flatpickr extends Field
             if ($component->isTimePicker() || ($component->hasTime() && ! $component->hasDate())) {
                 // Time-only values keep today's date: «!» would put them on
                 // 1970-01-01, whose UTC offsets differ from today's in many zones.
-                $state = Carbon::createFromFormat($component->getFormat(), (string) $state, config('app.timezone'));
+                $state = Carbon::createFromFormat($component->getPhpFormat(), (string) $state, config('app.timezone'));
             } else {
                 // «!» resets every field the format does not mention, so a
                 // date-only «Y-m-d» lands on midnight instead of the current
@@ -657,7 +739,7 @@ class Flatpickr extends Field
                 // without a time is read in the field's timezone so the
                 // conversion below cannot move it to the previous day.
                 $state = Carbon::createFromFormat(
-                    '!' . ltrim($component->getFormat(), '!'),
+                    '!' . $component->getPhpFormat(),
                     (string) $state,
                     $component->hasTime() ? config('app.timezone') : $component->getTimezone(),
                 );
@@ -706,7 +788,7 @@ class Flatpickr extends Field
 
         if ($state instanceof CarbonInterface) {
             if (! $component->isNative()) {
-                $component->state($state->format($component->getFormat()));
+                $component->state($state->format($component->getPhpFormat()));
 
                 return;
             }
@@ -729,7 +811,7 @@ class Flatpickr extends Field
         } elseif ($state instanceof Collection) {
             $state = $state->map(function ($date) use ($component) {
                 if (! $component->isNative()) {
-                    return $date->format($component->getFormat());
+                    return $date->format($component->getPhpFormat());
                 }
                 if (! $component->hasTime()) {
                     return $date->toDateString();
@@ -794,7 +876,7 @@ class Flatpickr extends Field
                 $parsed = $parsed->setTimezone($component->getTimezone());
 
                 if (! $component->isNative()) {
-                    return $parsed->format($component->getFormat());
+                    return $parsed->format($component->getPhpFormat());
                 }
 
                 if (! $component->hasTime()) {
@@ -883,9 +965,10 @@ class Flatpickr extends Field
                 'm', 'n' => '\\d{1,2}',
                 'd', 'j' => '\\d{1,2}',
                 'H' => '\\d{1,2}',
-                'h', 'g' => '\\d{1,2}',
+                'h', 'g', 'G' => '\\d{1,2}',
                 'i' => '\\d{2}',
                 's', 'S' => '\\d{2}',
+                'K' => '(?:AM|PM|am|pm)',
                 default => preg_quote($format[$i], '/'),
             };
         }
@@ -941,16 +1024,38 @@ class Flatpickr extends Field
             $state
         ));
 
-        // Laravel's «date» rule refuses a bare time («14:00»): time-only
-        // pickers validate against their own format instead.
-        $this->rule(
-            'date',
-            fn (Flatpickr $component): bool => ! $component->isRangePicker() && ! $component->isMultiplePicker() && $component->hasDate() && ! $component->isTimePicker(),
-        );
-        $this->rule(
-            fn (Flatpickr $component): string => 'date_format:' . ltrim($component->getFormat(), '!'),
-            fn (Flatpickr $component): bool => ! $component->isRangePicker() && ! $component->isMultiplePicker() && $component->isTimePicker(),
-        );
+        // Laravel's «date» rule refuses a bare time («14:00») and reads
+        // «23/12/2026» as month 23, so a value in the field's own format is
+        // always accepted; anything the «date» rule accepts still passes.
+        // Time-only pickers must match their format exactly. Closures rather
+        // than «date_format:» strings, which split formats such as «F j, Y».
+        $this->rule(static function (Flatpickr $component): ?Closure {
+            if ($component->isRangePicker() || $component->isMultiplePicker()) {
+                return null;
+            }
+
+            if ($component->isTimePicker()) {
+                return static function (string $attribute, mixed $value, Closure $fail) use ($component): void {
+                    if (blank($value) || $component->matchesFormat($value)) {
+                        return;
+                    }
+
+                    $fail(__('validation.date_format', ['attribute' => $attribute, 'format' => $component->getFormat()]));
+                };
+            }
+
+            if (! $component->hasDate()) {
+                return null;
+            }
+
+            return static function (string $attribute, mixed $value, Closure $fail) use ($component): void {
+                if (blank($value) || $component->matchesFormat($value) || static::passesDateRule($value)) {
+                    return;
+                }
+
+                $fail(__('validation.date', ['attribute' => $attribute]));
+            };
+        });
 
         $this->rule(static function (Flatpickr $component): ?Closure {
             if ($component->isMultiplePicker() && $component->hasDate()) {
