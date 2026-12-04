@@ -646,7 +646,22 @@ class Flatpickr extends Field
             if ($state instanceof CarbonInterface) {
                 return $state->setTimezone($component->getTimezone());
             }
-            $state = Carbon::createFromFormat($component->getFormat(), (string) $state, config('app.timezone'));
+            if ($component->isTimePicker() || ($component->hasTime() && ! $component->hasDate())) {
+                // Time-only values keep today's date: «!» would put them on
+                // 1970-01-01, whose UTC offsets differ from today's in many zones.
+                $state = Carbon::createFromFormat($component->getFormat(), (string) $state, config('app.timezone'));
+            } else {
+                // «!» resets every field the format does not mention, so a
+                // date-only «Y-m-d» lands on midnight instead of the current
+                // clock time and is the same value on every save. A date
+                // without a time is read in the field's timezone so the
+                // conversion below cannot move it to the previous day.
+                $state = Carbon::createFromFormat(
+                    '!' . ltrim($component->getFormat(), '!'),
+                    (string) $state,
+                    $component->hasTime() ? config('app.timezone') : $component->getTimezone(),
+                );
+            }
 
             return $state->setTimezone($component->getTimezone());
         } catch (InvalidFormatException $exception) {
@@ -926,9 +941,15 @@ class Flatpickr extends Field
             $state
         ));
 
+        // Laravel's «date» rule refuses a bare time («14:00»): time-only
+        // pickers validate against their own format instead.
         $this->rule(
             'date',
-            fn (Flatpickr $component): bool => ! $component->isRangePicker() && ! $component->isMultiplePicker() && $component->hasDate(),
+            fn (Flatpickr $component): bool => ! $component->isRangePicker() && ! $component->isMultiplePicker() && $component->hasDate() && ! $component->isTimePicker(),
+        );
+        $this->rule(
+            fn (Flatpickr $component): string => 'date_format:' . ltrim($component->getFormat(), '!'),
+            fn (Flatpickr $component): bool => ! $component->isRangePicker() && ! $component->isMultiplePicker() && $component->isTimePicker(),
         );
 
         $this->rule(static function (Flatpickr $component): ?Closure {
