@@ -6,7 +6,23 @@ use Illuminate\Support\Facades\Validator;
 it('registers a date rule for single date fields', function () {
     $component = Flatpickr::make('date')->format('Y-m-d');
 
-    expect(validationRulesFor($component))->toContain('date');
+    $rules = validationRulesFor($component);
+
+    expect(Validator::make(['date' => '2024-06-15'], ['date' => $rules])->passes())->toBeTrue()
+        ->and(Validator::make(['date' => 'not-a-date'], ['date' => $rules])->fails())->toBeTrue();
+});
+
+it('accepts a value in the field format that the date rule would read as month first', function () {
+    $rules = validationRulesFor(Flatpickr::make('date')->format('d/m/Y'));
+
+    expect(Validator::make(['date' => '23/12/2026'], ['date' => $rules])->passes())->toBeTrue()
+        ->and(Validator::make(['date' => '31/02/2026'], ['date' => $rules])->fails())->toBeTrue();
+});
+
+it('accepts a value in a field format that contains a comma', function () {
+    $rules = validationRulesFor(Flatpickr::make('date')->format('F j, Y'));
+
+    expect(Validator::make(['date' => 'December 23, 2026'], ['date' => $rules])->passes())->toBeTrue();
 });
 
 it('does not register the date rule for range pickers', function () {
@@ -148,9 +164,22 @@ it('validates a time-only picker against its format instead of the date rule', f
 
     $rules = validationRulesFor($component);
 
-    expect($rules)->not->toContain('date')
-        ->and($rules)->toContain('date_format:H:i');
+    expect($rules)->not->toContain('date');
 
     expect(Validator::make(['start_time' => '14:00'], ['start_time' => $rules])->passes())->toBeTrue()
         ->and(Validator::make(['start_time' => '14:60'], ['start_time' => $rules])->fails())->toBeTrue();
+});
+
+it('validates a time picker with seconds', function () {
+    $rules = validationRulesFor(Flatpickr::make('start_time')->timePicker()->seconds());
+
+    expect(Validator::make(['start_time' => '14:05:30'], ['start_time' => $rules])->passes())->toBeTrue()
+        ->and(Validator::make(['start_time' => '14:05:60'], ['start_time' => $rules])->fails())->toBeTrue();
+});
+
+it('validates a twelve-hour time picker', function () {
+    $rules = validationRulesFor(Flatpickr::make('start_time')->timePicker()->format('h:i K'));
+
+    expect(Validator::make(['start_time' => '9:30 PM'], ['start_time' => $rules])->passes())->toBeTrue()
+        ->and(Validator::make(['start_time' => '9:30'], ['start_time' => $rules])->fails())->toBeTrue();
 });
