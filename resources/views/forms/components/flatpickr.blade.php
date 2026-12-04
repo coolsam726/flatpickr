@@ -30,7 +30,6 @@
         :field="$field"
         :inline-label-vertical-alignment="\Filament\Support\Enums\VerticalAlignment::Center"
 >
-    <link rel="stylesheet" id="pickr-theme" type="text/css" href="{{$getThemeAsset()}}">
     <x-filament::input.wrapper
             :disabled="$isDisabled"
             :inline-prefix="$isPrefixInline"
@@ -92,7 +91,8 @@
                         x-load="visible || event (modal-opened) || event (opened-form-component-action-modal)"
                     @endif
                     x-load-css="[
-                    @js(\Filament\Support\Facades\FilamentAsset::getStyleHref('flatpickr-styles', \Coolsam\Flatpickr\FilamentFlatpickr::getPackageName()))
+                    @js(\Filament\Support\Facades\FilamentAsset::getStyleHref('flatpickr-styles', \Coolsam\Flatpickr\FilamentFlatpickr::getPackageName())),
+                    @js(\Filament\Support\Facades\FilamentAsset::getStyleHref('flatpickr-theme', \Coolsam\Flatpickr\FilamentFlatpickr::getPackageName()))
                     ]"
                     x-load-src="{{ \Filament\Support\Facades\FilamentAsset::getAlpineComponentSrc('flatpickr', \Coolsam\Flatpickr\FilamentFlatpickr::getPackageName()) }}"
                     x-data="flatpickrComponent($wire.{{ $applyStateBindingModifiers("\$entangle('{$statePath}')") }}, @js($attrs))"

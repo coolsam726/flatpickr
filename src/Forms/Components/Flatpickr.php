@@ -17,7 +17,6 @@ use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Str;
 use Illuminate\View\ComponentAttributeBag;
 
@@ -1428,9 +1427,7 @@ class Flatpickr extends Field
     // Getters
     public function getThemeAsset(): string
     {
-        $theme = Config::get('flatpickr.theme', FlatpickrTheme::DEFAULT);
-
-        return $theme->getAsset();
+        return FlatpickrTheme::fromConfig()->getAsset();
     }
 
     public function getLightThemeAsset(): string

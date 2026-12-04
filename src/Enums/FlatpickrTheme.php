@@ -14,6 +14,26 @@ enum FlatpickrTheme: string
     case MATERIAL_ORANGE = 'material_orange';
     case MATERIAL_RED = 'material_red';
 
+    public static function fromConfig(): self
+    {
+        $theme = config('flatpickr.theme', self::DEFAULT);
+
+        if ($theme instanceof self) {
+            return $theme;
+        }
+
+        if (! is_string($theme)) {
+            return self::DEFAULT;
+        }
+
+        return self::tryFrom($theme) ?? self::DEFAULT;
+    }
+
+    public function getPath(): string
+    {
+        return dirname(__DIR__, 2) . "/resources/dist/themes/{$this->value}.css";
+    }
+
     // Get theme asset
     public function getAsset(): string
     {
