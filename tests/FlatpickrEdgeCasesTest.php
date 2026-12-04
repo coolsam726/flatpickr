@@ -121,7 +121,7 @@ it('validates multiple picker array values as dates', function () {
         ->multiplePicker()
         ->format('Y-m-d');
 
-    $closureRule = collect($component->getValidationRules())
+    $closureRule = collect(validationRulesFor($component))
         ->first(fn ($rule) => $rule instanceof Closure);
 
     $validator = Validator::make(
@@ -137,7 +137,7 @@ it('validates range picker array values as dates', function () {
         ->rangePicker()
         ->format('Y-m-d');
 
-    $closureRule = collect($component->getValidationRules())
+    $closureRule = collect(validationRulesFor($component))
         ->first(fn ($rule) => $rule instanceof Closure);
 
     $validator = Validator::make(
@@ -153,7 +153,7 @@ it('skips multiple picker validation when the value is null', function () {
         ->multiplePicker()
         ->format('Y-m-d');
 
-    $closureRule = collect($component->getValidationRules())
+    $closureRule = collect(validationRulesFor($component))
         ->first(fn ($rule) => $rule instanceof Closure);
 
     $validator = Validator::make(['dates' => null], ['dates' => [$closureRule]]);
@@ -166,7 +166,7 @@ it('skips range picker validation when the value is null', function () {
         ->rangePicker()
         ->format('Y-m-d');
 
-    $closureRule = collect($component->getValidationRules())
+    $closureRule = collect(validationRulesFor($component))
         ->first(fn ($rule) => $rule instanceof Closure);
 
     $validator = Validator::make(['range' => null], ['range' => [$closureRule]]);

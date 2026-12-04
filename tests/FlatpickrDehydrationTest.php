@@ -121,7 +121,7 @@ it('registers date validation during setup instead of dehydration', function () 
         ->multiplePicker()
         ->format('Y-m-d');
 
-    $rules = $component->getValidationRules();
+    $rules = validationRulesFor($component);
 
     expect($rules)->not->toBeEmpty();
 });
