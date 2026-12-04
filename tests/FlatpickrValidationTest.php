@@ -146,7 +146,7 @@ it('accepts valid range picker values', function () {
 it('validates a time-only picker against its format instead of the date rule', function () {
     $component = Flatpickr::make('start_time')->timePicker()->format('H:i');
 
-    $rules = $component->getValidationRules();
+    $rules = validationRulesFor($component);
 
     expect($rules)->not->toContain('date')
         ->and($rules)->toContain('date_format:H:i');

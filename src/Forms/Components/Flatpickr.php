@@ -646,11 +646,22 @@ class Flatpickr extends Field
             if ($state instanceof CarbonInterface) {
                 return $state->setTimezone($component->getTimezone());
             }
-            // «!» resets every field the format does not mention: a date-only
-            // «Y-m-d» lands on midnight instead of the current clock time, a
-            // time-only «H:i» on the epoch date — so a date saved through a
-            // date-only picker is the same date on every save.
-            $state = Carbon::createFromFormat('!' . ltrim($component->getFormat(), '!'), (string) $state, config('app.timezone'));
+            if ($component->isTimePicker() || ($component->hasTime() && ! $component->hasDate())) {
+                // Time-only values keep today's date: «!» would put them on
+                // 1970-01-01, whose UTC offsets differ from today's in many zones.
+                $state = Carbon::createFromFormat($component->getFormat(), (string) $state, config('app.timezone'));
+            } else {
+                // «!» resets every field the format does not mention, so a
+                // date-only «Y-m-d» lands on midnight instead of the current
+                // clock time and is the same value on every save. A date
+                // without a time is read in the field's timezone so the
+                // conversion below cannot move it to the previous day.
+                $state = Carbon::createFromFormat(
+                    '!' . ltrim($component->getFormat(), '!'),
+                    (string) $state,
+                    $component->hasTime() ? config('app.timezone') : $component->getTimezone(),
+                );
+            }
 
             return $state->setTimezone($component->getTimezone());
         } catch (InvalidFormatException $exception) {
