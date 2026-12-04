@@ -6,13 +6,13 @@ use Illuminate\Support\Facades\Validator;
 it('registers a date rule for single date fields', function () {
     $component = Flatpickr::make('date')->format('Y-m-d');
 
-    expect($component->getValidationRules())->toContain('date');
+    expect(validationRulesFor($component))->toContain('date');
 });
 
 it('does not register the date rule for range pickers', function () {
     $component = Flatpickr::make('range')->rangePicker()->format('Y-m-d');
 
-    expect($component->getValidationRules())->not->toContain('date');
+    expect(validationRulesFor($component))->not->toContain('date');
 });
 
 it('validates multiple picker values as dates', function () {
@@ -21,7 +21,7 @@ it('validates multiple picker values as dates', function () {
         ->format('Y-m-d')
         ->conjunction(',');
 
-    $rules = $component->getValidationRules();
+    $rules = validationRulesFor($component);
     $closureRule = collect($rules)->first(fn ($rule) => $rule instanceof Closure);
 
     expect($closureRule)->toBeInstanceOf(Closure::class);
@@ -39,7 +39,7 @@ it('validates range picker values as dates', function () {
         ->rangePicker()
         ->format('Y-m-d');
 
-    $rules = $component->getValidationRules();
+    $rules = validationRulesFor($component);
     $closureRule = collect($rules)->first(fn ($rule) => $rule instanceof Closure);
 
     expect($closureRule)->toBeInstanceOf(Closure::class);
@@ -58,7 +58,7 @@ it('registers min and max date rules for single date fields', function () {
         ->minDate('2024-01-01')
         ->maxDate('2024-12-31');
 
-    $rules = collect($component->getValidationRules())
+    $rules = collect(validationRulesFor($component))
         ->filter(fn ($rule) => is_string($rule))
         ->values()
         ->all();
@@ -74,7 +74,7 @@ it('does not register min and max date rules for range pickers', function () {
         ->minDate('2024-01-01')
         ->maxDate('2024-12-31');
 
-    $stringRules = collect($component->getValidationRules())
+    $stringRules = collect(validationRulesFor($component))
         ->filter(fn ($rule) => is_string($rule))
         ->values()
         ->all();
@@ -89,7 +89,7 @@ it('skips multiple picker validation when the value is blank', function () {
         ->format('Y-m-d')
         ->conjunction(',');
 
-    $closureRule = collect($component->getValidationRules())
+    $closureRule = collect(validationRulesFor($component))
         ->first(fn ($rule) => $rule instanceof Closure);
 
     $validator = Validator::make(['dates' => ''], ['dates' => [$closureRule]]);
@@ -102,7 +102,7 @@ it('skips range picker validation when the value is blank', function () {
         ->rangePicker()
         ->format('Y-m-d');
 
-    $closureRule = collect($component->getValidationRules())
+    $closureRule = collect(validationRulesFor($component))
         ->first(fn ($rule) => $rule instanceof Closure);
 
     $validator = Validator::make(['range' => ''], ['range' => [$closureRule]]);
@@ -116,7 +116,7 @@ it('accepts valid multiple picker values', function () {
         ->format('Y-m-d')
         ->conjunction(',');
 
-    $closureRule = collect($component->getValidationRules())
+    $closureRule = collect(validationRulesFor($component))
         ->first(fn ($rule) => $rule instanceof Closure);
 
     $validator = Validator::make(
@@ -132,7 +132,7 @@ it('accepts valid range picker values', function () {
         ->rangePicker()
         ->format('Y-m-d');
 
-    $closureRule = collect($component->getValidationRules())
+    $closureRule = collect(validationRulesFor($component))
         ->first(fn ($rule) => $rule instanceof Closure);
 
     $validator = Validator::make(
