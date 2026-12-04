@@ -3,6 +3,7 @@
 namespace Coolsam\Flatpickr;
 
 use Coolsam\Flatpickr\Commands\FlatpickrCommand;
+use Coolsam\Flatpickr\Enums\FlatpickrTheme;
 use Coolsam\Flatpickr\Testing\TestsFlatpickr;
 use Filament\Support\Assets\AlpineComponent;
 use Filament\Support\Assets\Asset;
@@ -130,6 +131,7 @@ class FlatpickrServiceProvider extends PackageServiceProvider
         return [
             AlpineComponent::make('flatpickr', __DIR__ . '/../resources/dist/components/flatpickr.js'),
             Css::make('flatpickr-styles', __DIR__ . '/../resources/dist/flatpickr.css'),
+            Css::make('flatpickr-theme', FlatpickrTheme::fromConfig()->getPath()),
             // Js::make('flatpickr-scripts', __DIR__ . '/../resources/dist/flatpickr.js'),
         ];
     }

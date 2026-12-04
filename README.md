@@ -180,6 +180,8 @@ return [
 
 > **Recommendation:** Use the **DEFAULT** theme. It is styled with Tailwind to match Filament, including dark mode. Bundled Flatpickr themes may not align with your panel styling.
 
+The theme is registered once as a Filament asset and loaded in the page head, before your panel theme. After changing it, run `php artisan filament:assets` so the new stylesheet is published.
+
 Theme previews are included in the [screenshots](#theme-gallery) below.
 
 ## Screenshots
