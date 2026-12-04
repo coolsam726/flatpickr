@@ -60,6 +60,31 @@ jobs:
       - name: Execute tests
         run: vendor/bin/pest --ci --no-coverage
 
+  javascript:
+    runs-on: ubuntu-latest
+    name: JavaScript tests and built assets
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Execute tests
+        run: npm run test:js
+
+      - name: Check that the committed build matches the sources
+        run: |
+          node bin/build.js
+          git diff --exit-code -- resources/dist/components
+
   platform-smoke:
     runs-on: ubuntu-latest
     strategy:
