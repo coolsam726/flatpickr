@@ -25,6 +25,9 @@ case "${LARAVEL}" in
         CARBON='^3.8.4'
         PEST='^3.8.6'
         PEST_PLUGIN_LARAVEL='^3.1'
+        # Every Laravel 11 release carries a security advisory, which Composer
+        # blocks by default; the package still supports it, so keep testing it.
+        composer config policy.advisories.block false
         ;;
     *)
         echo "Unsupported Laravel version: ${LARAVEL}" >&2
