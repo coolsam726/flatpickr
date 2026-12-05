@@ -1,19 +1,14 @@
 # Filament Flatpickr
 
-<p align="center">
-    <a href="https://github.com/coolsam726/flatpickr/actions/workflows/run-tests.yml"><img src="https://img.shields.io/github/actions/workflow/status/coolsam726/flatpickr/run-tests.yml?branch=main&label=CI&style=for-the-badge&logo=github" alt="CI"></a>
-    <a href="https://codecov.io/gh/coolsam726/flatpickr"><img src="https://img.shields.io/codecov/c/github/coolsam726/flatpickr/main?style=for-the-badge&logo=codecov" alt="Coverage"></a>
-    <a href="https://packagist.org/packages/coolsam/flatpickr"><img src="https://img.shields.io/packagist/v/coolsam/flatpickr?style=for-the-badge&logo=packagist&logoColor=white" alt="Latest Version on Packagist"></a>
-    <a href="https://packagist.org/packages/coolsam/flatpickr"><img src="https://img.shields.io/packagist/dt/coolsam/flatpickr?style=for-the-badge&logo=packagist&logoColor=white" alt="Total Downloads"></a>
-</p>
+![Filament Flatpickr: date, time, week, month, year, and multiple-date pickers](docs/images/thumbnail.png)
 
-<p align="center">
-    A Filament form field powered by <a href="https://flatpickr.js.org/">Flatpickr</a> — date, time, range, week, month, year, and multi-date picking with a fluent API.
-</p>
+Flatpickr-powered date, time, week, month, year, and multiple-date pickers for Filament.
 
-<p align="center">
-    <img src="https://github.com/user-attachments/assets/334ea64a-48c3-48bc-a640-72162802a646" alt="Filament Flatpickr preview">
-</p>
+[![CI](https://img.shields.io/github/actions/workflow/status/coolsam726/flatpickr/run-tests.yml?branch=main&label=CI&style=for-the-badge&logo=github)](https://github.com/coolsam726/flatpickr/actions/workflows/run-tests.yml)
+[![Coverage](https://img.shields.io/codecov/c/github/coolsam726/flatpickr/main?style=for-the-badge&logo=codecov)](https://codecov.io/gh/coolsam726/flatpickr)
+[![Latest Version on Packagist](https://img.shields.io/packagist/v/coolsam/flatpickr?style=for-the-badge&logo=packagist&logoColor=white)](https://packagist.org/packages/coolsam/flatpickr)
+[![Total Downloads](https://img.shields.io/packagist/dt/coolsam/flatpickr?style=for-the-badge&logo=packagist&logoColor=white)](https://packagist.org/packages/coolsam/flatpickr)
+[![Plumb score](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fcoolsam726%2Fflatpickr%2Fbadges%2Fplumb.json&style=for-the-badge&cacheSeconds=300)](https://plumbphp.dev/packages/coolsam/flatpickr)
 
 ## Supported versions
 
@@ -64,7 +59,7 @@ One component covers every Flatpickr mode you need:
 |------|--------|----------------|
 | Date | `Flatpickr::make('date')` | `Y-m-d` |
 | Date & time | `->time(true)` or `->timePicker()` | `Y-m-d H:i` / `H:i` |
-| Range | `->rangePicker()` | array of date strings, or two fields with `->rangeEnd()` |
+| Range | `->rangePicker()` | joined string by default; `->asArray()` for `['start', 'end']`; or two fields with `->rangeEnd()` |
 | Multiple dates | `->multiplePicker()` | array of date strings |
 | Week | `->weekPicker()` | `W Y` |
 | Month | `->monthPicker()` | `Y-m` |
@@ -78,8 +73,9 @@ use Coolsam\Flatpickr\Forms\Components\Flatpickr;
 Flatpickr::make('start_time')->timePicker();
 Flatpickr::make('week_number')->weekPicker()->format('W Y');
 Flatpickr::make('month')->monthPicker()->format('Y-m')->displayFormat('F Y');
-Flatpickr::make('year')->yearPicker();
+Flatpickr::make('year')->yearPicker(); // two-decade nav + 4×5 year grid
 Flatpickr::make('range')->rangePicker();
+Flatpickr::make('range_array')->rangePicker()->asArray(); // live state: ['2026-01-01', '2026-12-31']
 Flatpickr::make('starts_at')->rangePicker()->rangeEnd('ends_at')->format('Y-m-d');
 Flatpickr::make('occupied_slots')->multiplePicker()->format('Y-m-d')->displayFormat('F j, Y');
 ```
@@ -87,6 +83,8 @@ Flatpickr::make('occupied_slots')->multiplePicker()->format('Y-m-d')->displayFor
 ## Configuration
 
 Most fluent methods mirror [Flatpickr's options](https://flatpickr.js.org/options/). The API is inspired by [Filament's date/time fields](https://filamentphp.com/docs/4.x/forms/overview) and works as a drop-in alternative with Flatpickr-specific behaviour.
+
+Inputs are **readonly by default** (picker-only). Call `->allowInput()` when users should type dates as well.
 
 ```php
 use Coolsam\Flatpickr\Enums\FlatpickrMode;
@@ -97,7 +95,7 @@ use Coolsam\Flatpickr\Forms\Components\Flatpickr;
 Flatpickr::make('event_date')
     ->format('Y-m-d')
     ->displayFormat('F j, Y')
-    ->allowInput()
+    ->allowInput() // optional: enable typing; omit for picker-only
     ->altInput()
     ->minDate(fn () => today()->startOfYear())
     ->maxDate(fn () => today())
@@ -127,15 +125,34 @@ See the [Flatpickr documentation](https://flatpickr.js.org/options/) for details
 
 ## State types
 
-| Picker | Dehydrated state |
-|--------|------------------|
-| Date, time, week, month, year | `string` or `CarbonInterface` |
-| Range, multiple | `array` of date strings or `CarbonInterface` instances |
-| Range with `->rangeEnd('ends_at')` | Two separate fields: start and end strings or `CarbonInterface` instances |
+| Picker | Live form state | Dehydrated state |
+|--------|-----------------|------------------|
+| Date, time, week, month, year | `string` | `string` or `CarbonInterface` |
+| Range (default) | Joined string, e.g. `"2026-01-01 to 2026-12-31"` | `array` of two date strings |
+| Range with `->asArray()` | `['2026-01-01', '2026-12-31']` | Same array (parsed/formatted) |
+| Multiple | Joined string (conjunction) | `array` of date strings |
+| Range with `->rangeEnd('ends_at')` | Start-only on the field + end-only on `ends_at` | Two separate field values |
 
-### Split range across two fields
+### Range as an array (`asArray`)
 
-When your model uses separate `starts_at` and `ends_at` columns, bind the range picker to the start field and name the end field explicitly. One picker is shown; both attributes are hydrated, synced live, and dehydrated on save.
+By default the picker binds a single joined string while you edit. Opt into an **array of two dates** for live Livewire state (and hydration) with `->asArray()`:
+
+```php
+Flatpickr::make('booking_period')
+    ->rangePicker()
+    ->asArray()
+    ->format('Y-m-d');
+
+// Live + dehydrated: ['2026-01-01', '2026-12-31']
+```
+
+Use this when you want `$get('booking_period')` / `afterStateUpdated` to see an array without waiting for dehydrate. Do not combine `asArray()` with `rangeEnd()` — split fields already store two scalars.
+
+![Date range with asArray live state](docs/images/range-asarray-and-dual-inputs.png)
+
+### Split range across two fields (`rangeEnd`)
+
+When your model uses separate `starts_at` and `ends_at` columns, bind the range picker to the start field and name the end field explicitly. The package renders a **grouped Start | End pair** that shares **one** range calendar. Do not add a second Flatpickr on `ends_at`.
 
 ```php
 Flatpickr::make('starts_at')
@@ -145,11 +162,24 @@ Flatpickr::make('starts_at')
     ->format('Y-m-d');
 ```
 
-Do not add a second Flatpickr on `ends_at`. Validation rules on `ends_at` (for example `after:starts_at`) still work because the end value is kept in sync while the user selects a range.
+![Grouped Start | End inputs with split Livewire state](docs/images/range-end-dual-inputs.png)
+
+#### Dual-input behaviour
+
+| Focus | Calendar behaviour |
+|-------|--------------------|
+| **Start** | Begins a **fresh** two-click range (Livewire unchanged until a complete range is chosen). If both dates are already set, the calendar still shows that selection until the first new click. |
+| **End** (start set) | Next click sets **end** only. If both dates are set, the committed range is painted; calendar jumps to the **end** month when end is set, otherwise the **start** month. |
+| **End** (start empty) | Same as a fresh pick; calendar opens on **today**. |
+| Close mid-range | Incomplete picks do not change Livewire; Start/End **displays** revert to the committed state. |
+
+Validation rules on `ends_at` (for example `after:starts_at`) still work because the end value is kept in sync while the user selects a complete range. Datetime ranges keep each date’s own time when the user picks in reverse chronological order.
+
+![Shared range calendar opened from the End input](docs/images/range-end-picker-open.png)
 
 #### Date & time range
 
-Use `->time(true)` with a format that includes hours and minutes. `displayFormat()` controls what the user sees in the input (Flatpickr tokens, not PHP `date()` tokens). Storage and dehydration still use `format()`.
+Use `->time(true)` with a format that includes hours and minutes. `displayFormat()` controls what the user sees in the inputs (Flatpickr tokens, not PHP `date()` tokens). Storage and dehydration still use `format()`.
 
 ```php
 Flatpickr::make('starts_at')
@@ -158,13 +188,17 @@ Flatpickr::make('starts_at')
     ->rangeEnd('ends_at')
     ->time(true)
     ->format('Y-m-d H:i')              // saved to starts_at / ends_at
-    ->displayFormat('M j, Y h:i K')    // e.g. Jun 14, 2024 7:00 AM to Jun 17, 2024 5:00 PM
+    ->displayFormat('M j, Y h:i K')    // e.g. Jun 14, 2024 7:00 AM
     ->rangeSeparator(' to ');
 ```
 
-Ensure your model casts both columns as `datetime`. The picker UI lets you choose a date and time for each end of the range in one calendar.
+Ensure your model casts both columns as `datetime`.
 
 See [RFC 0001](rfcs/0001-split-range-end-field.md) for the full design.
+
+### Input editing (`allowInput`)
+
+Flatpickr inputs are **readonly by default** so values come from the picker. Call `->allowInput()` when users should type as well (display and value formats are both accepted where typed input is enabled).
 
 ## Themes
 
@@ -200,6 +234,16 @@ Theme previews are included in the [screenshots](#theme-gallery) below.
 
 ![Date range picker](https://github.com/user-attachments/assets/3bcac5ad-5bfc-4a33-a320-3027c1e6a086)
 
+#### Date range (`asArray`)
+
+![Date range with asArray live state](docs/images/range-asarray-and-dual-inputs.png)
+
+#### Split range (`rangeEnd`)
+
+![Grouped Start | End inputs](docs/images/range-end-dual-inputs.png)
+
+![Shared range calendar for dual inputs](docs/images/range-end-picker-open.png)
+
 #### Date & time
 
 ![Date-time picker](https://github.com/user-attachments/assets/1529a743-1c03-46b9-b0f5-0076e0a6b7e3)
@@ -219,6 +263,10 @@ Theme previews are included in the [screenshots](#theme-gallery) below.
 #### Month
 
 ![Month picker](https://github.com/user-attachments/assets/e542c3d7-08ac-411d-874b-7ae0718ea000)
+
+#### Year
+
+`->yearPicker()` opens a custom 4×5 year grid covering two decades, with prev/next stepping by 20 years. There is no upstream Flatpickr yearSelect plugin — this package ships its own.
 
 ### Theme gallery
 

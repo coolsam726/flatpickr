@@ -14,7 +14,8 @@ it('builds the default theme without any of Filament\'s own styles', function ()
 
     expect(strlen($css))->toBeLessThan(50_000)
         ->and($css)->toContain('.flatpickr-calendar')
-        ->and($css)->not->toMatch('/\.fi-[a-z]/')
+        // Package-owned .fi-fo-flatpickr-* classes are fine; reject Filament core leaks.
+        ->and($css)->not->toMatch('/\.fi-(?!fo-flatpickr)[a-z]/')
         ->and($css)->not->toMatch('/(^|[},])\.hidden\b/')
         ->and($css)->not->toContain('@layer theme')
         ->and($css)->not->toContain('@layer base');

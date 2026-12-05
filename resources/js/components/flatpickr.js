@@ -11,6 +11,7 @@ const flatpickrLocales = flatpickrLocalesImport.default ?? flatpickrLocalesImpor
 
 import MonthSelect from 'flatpickr/dist/esm/plugins/monthSelect/index.js'
 import WeekSelect from 'flatpickr/dist/esm/plugins/weekSelect/weekSelect.js'
+import YearSelect from '../plugins/yearSelect.js'
 import { parseTypedDate } from './typed-input.js'
 
 dayjs.extend(advancedFormat)
@@ -62,7 +63,32 @@ function normalizeState(state) {
     return null
   }
 
+  if (Array.isArray(state)) {
+    const parts = state.filter((part) => part !== null && part !== undefined && part !== '')
+
+    return parts.length ? parts : null
+  }
+
   return state
+}
+
+function usesArrayState(attrs) {
+  return Boolean(attrs?.asArray) && !attrs?.rangeEnd
+}
+
+function formatSelectedDatesAsArray(fp, selectedDates, attrs) {
+  if (!selectedDates?.length || !fp) {
+    return null
+  }
+
+  const dates =
+    isRangeMode(attrs) && selectedDates.length >= 2
+      ? sortSelectedDates(selectedDates)
+      : selectedDates
+
+  const format = fp.config.dateFormat ?? attrs.dateFormat ?? 'Y-m-d'
+
+  return dates.map((date) => fp.formatDate(date, format))
 }
 
 function parseConstraintValue(value) {
@@ -100,23 +126,277 @@ function formatSelectedDates(fp, selectedDates, attrs) {
 }
 
 function setRangeDatesOnPicker(fp, dates, triggerChange = false) {
-  fp.selectedDates = dates.filter(Boolean)
-  fp.latestSelectedDateObj = fp.selectedDates[fp.selectedDates.length - 1] ?? undefined
+  // Keep the date the user is editing. Flatpickr's time inputs always write to
+  // latestSelectedDateObj — after a reverse-order range pick the chronological
+  // end is selectedDates[1], but the just-clicked (earlier) date must stay
+  // latest or the next time change lands on the wrong day (#174).
+  const editing = fp.latestSelectedDateObj
+  const nextDates = dates.filter(Boolean)
+
+  fp.selectedDates = nextDates
+  fp.latestSelectedDateObj =
+    editing && nextDates.includes(editing)
+      ? editing
+      : (nextDates[nextDates.length - 1] ?? undefined)
+
   fp.redraw()
   fp.updateValue(triggerChange)
 }
 
-export default function flatpickrComponent(state, attrs) {
+export default function flatpickrComponent(state, attrs, rangeEndState = null) {
   const timezone = dayjs.tz.guess()
 
   return {
     state,
+    rangeEndState,
     attrs,
     timezone,
 
     fp: null,
     visibilityObserver: null,
     isPickerUpdate: false,
+
+    usesSplitRangeEnd: function () {
+      return Boolean(this.attrs.rangeEnd) && isRangeMode(this.attrs)
+    },
+
+    getRangeSeparator: function () {
+      return this.fp?.l10n?.rangeSeparator ?? this.attrs.rangeSeparator ?? ' to '
+    },
+
+    combineRangeState: function (start, end) {
+      const normalizedStart = normalizeState(start)
+
+      if (normalizedStart === null) {
+        return null
+      }
+
+      const normalizedEnd = normalizeState(end)
+
+      if (normalizedEnd === null) {
+        return normalizedStart
+      }
+
+      return `${normalizedStart}${this.getRangeSeparator()}${normalizedEnd}`
+    },
+
+    getPickerStateValue: function () {
+      if (!this.usesSplitRangeEnd()) {
+        return normalizeState(this.state)
+      }
+
+      return this.combineRangeState(this.state, this.rangeEndState)
+    },
+
+    writePickerState: function (selectedDates) {
+      this.isPickerUpdate = true
+
+      if (!this.usesSplitRangeEnd()) {
+        if (selectedDates.length === 0) {
+          this.state = null
+        } else if (usesArrayState(this.attrs) && (isRangeMode(this.attrs) || this.attrs.multiplePicker)) {
+          this.state = formatSelectedDatesAsArray(this.fp, selectedDates, this.attrs)
+        } else {
+          this.state = formatSelectedDates(this.fp, selectedDates, this.attrs)
+        }
+      } else if (selectedDates.length === 0) {
+        this.state = null
+        this.rangeEndState = null
+      } else if (selectedDates.length === 1) {
+        // In-progress two-click: refresh displays only — do not clobber Livewire yet
+        this.syncSplitRangeDisplays()
+
+        this.$nextTick(() => {
+          this.isPickerUpdate = false
+        })
+
+        return
+      } else {
+        const valueFormat = this.fp?.config?.dateFormat ?? this.attrs.dateFormat ?? 'Y-m-d'
+        const sorted = sortSelectedDates(selectedDates)
+
+        this.state = this.fp.formatDate(sorted[0], valueFormat)
+        this.rangeEndState = this.fp.formatDate(sorted[1], valueFormat)
+      }
+
+      this.syncSplitRangeDisplays()
+
+      this.$nextTick(() => {
+        this.isPickerUpdate = false
+      })
+    },
+
+    getDisplayFormat: function () {
+      return (
+        this.fp?.config?.altFormat ||
+        this.attrs.altFormat ||
+        this.fp?.config?.dateFormat ||
+        this.attrs.dateFormat ||
+        'Y-m-d'
+      )
+    },
+
+    syncSplitRangeDisplays: function () {
+      if (!this.usesSplitRangeEnd() || !this.fp) {
+        return
+      }
+
+      const displayFormat = this.getDisplayFormat()
+      const valueFormat = this.fp.config.dateFormat
+      const startInput = this.$refs.rangeStartInput
+      const endInput = this.$refs.rangeEndInput
+      const dates = this.fp.selectedDates
+
+      let startDate = null
+      let endDate = null
+
+      if (dates.length >= 2) {
+        const sorted = sortSelectedDates(dates)
+        startDate = sorted[0]
+        endDate = sorted[1]
+      } else if (dates.length === 1) {
+        // Mid re-pick: show the new first click as start; keep committed end in the End box
+        startDate = dates[0]
+        if (normalizeState(this.rangeEndState)) {
+          endDate = this.fp.parseDate(String(this.rangeEndState), valueFormat)
+        }
+      } else {
+        if (normalizeState(this.state)) {
+          startDate = this.fp.parseDate(String(this.state), valueFormat)
+        }
+
+        if (normalizeState(this.rangeEndState)) {
+          endDate = this.fp.parseDate(String(this.rangeEndState), valueFormat)
+        }
+      }
+
+      if (startInput) {
+        startInput.value = startDate ? this.fp.formatDate(startDate, displayFormat) : ''
+      }
+
+      if (endInput) {
+        endInput.value = endDate ? this.fp.formatDate(endDate, displayFormat) : ''
+      }
+    },
+
+    /**
+     * @param {'start'|'end'} from
+     */
+    prepareSplitRangeSelection: function (from) {
+      if (!this.fp) {
+        return
+      }
+
+      this._splitRangeReplaceEnd = false
+
+      const valueFormat = this.fp.config.dateFormat
+      const startValue = normalizeState(this.state)
+      const endValue = normalizeState(this.rangeEndState)
+      const startDate = startValue ? this.fp.parseDate(String(startValue), valueFormat) : null
+      const endDate = endValue ? this.fp.parseDate(String(endValue), valueFormat) : null
+
+      // End focused and start already set → next click completes/replaces the end
+      if (from === 'end' && startDate) {
+        if (endDate) {
+          // Keep the committed range painted; the next day click replaces end only
+          setRangeDatesOnPicker(this.fp, [
+            new Date(startDate.getTime()),
+            new Date(endDate.getTime()),
+          ])
+          this._splitRangeReplaceEnd = true
+        } else {
+          this.fp.selectedDates = [new Date(startDate.getTime())]
+          this.fp.latestSelectedDateObj = this.fp.selectedDates[0]
+          this.fp.redraw()
+        }
+
+        // Prefer end's month when end is set; otherwise stay on start
+        this.fp.jumpToDate(endDate ?? startDate, false)
+
+        return
+      }
+
+      // Both dates committed → show the range (Start click still begins a fresh pick)
+      if (startDate && endDate) {
+        setRangeDatesOnPicker(this.fp, [
+          new Date(startDate.getTime()),
+          new Date(endDate.getTime()),
+        ])
+        this.fp.jumpToDate(from === 'end' ? endDate : startDate, false)
+
+        return
+      }
+
+      // Start focused (or End with no start) and incomplete state → fresh two-click range
+      this.fp.clear(false)
+
+      // End + empty start: neither side set → open on today
+      if (from === 'end') {
+        this.fp.jumpToDate(new Date(), false)
+      }
+    },
+
+    /**
+     * @param {'start'|'end'} from
+     */
+    openSharedRangePicker: function (from = 'start') {
+      if (!this.fp) {
+        return
+      }
+
+      // Same side, already open, mid two-click — don't reset the in-progress pick
+      if (
+        this.fp.isOpen &&
+        this._splitRangeOpenFrom === from &&
+        this.fp.selectedDates.length === 1
+      ) {
+        return
+      }
+
+      this._splitRangeOpenFrom = from
+
+      const positionEl =
+        from === 'end' ? this.$refs.rangeEndInput : this.$refs.rangeStartInput
+
+      if (positionEl) {
+        this.fp._positionElement = positionEl
+      }
+
+      this.prepareSplitRangeSelection(from)
+      this.syncSplitRangeDisplays()
+
+      if (!this.fp.isOpen) {
+        this.fp.open()
+      } else {
+        this.fp.redraw()
+      }
+    },
+
+    bindSplitRangeEndInputs: function () {
+      if (!this.usesSplitRangeEnd() || !this.fp) {
+        return
+      }
+
+      const startInput = this.$refs.rangeStartInput
+      const endInput = this.$refs.rangeEndInput
+      const visibleInputs = [startInput, endInput].filter(Boolean)
+
+      // Clicks/focus on Start|End are outside the hidden host — tell flatpickr not to close
+      this.fp.config.ignoredFocusElements = [
+        ...(this.fp.config.ignoredFocusElements ?? []),
+        ...visibleInputs,
+      ]
+
+      if (startInput) {
+        startInput.addEventListener('focus', () => this.openSharedRangePicker('start'))
+        startInput.addEventListener('click', () => this.openSharedRangePicker('start'))
+      }
+
+      if (endInput) {
+        endInput.addEventListener('focus', () => this.openSharedRangePicker('end'))
+        endInput.addEventListener('click', () => this.openSharedRangePicker('end'))
+      }
+    },
 
     init: function () {
       this.initWhenVisible()
@@ -126,8 +406,18 @@ export default function flatpickrComponent(state, attrs) {
           return
         }
 
-        this.syncPickerFromState(value)
+        this.syncPickerFromState(this.usesSplitRangeEnd() ? this.getPickerStateValue() : value)
       })
+
+      if (this.usesSplitRangeEnd()) {
+        this.$watch('rangeEndState', () => {
+          if (this.isPickerUpdate) {
+            return
+          }
+
+          this.syncPickerFromState(this.getPickerStateValue())
+        })
+      }
 
       this.registerModalListeners()
     },
@@ -180,13 +470,7 @@ export default function flatpickrComponent(state, attrs) {
         }
       }
 
-      this.isPickerUpdate = true
-      this.state =
-        selectedDates.length === 0 ? null : formatSelectedDates(this.fp, selectedDates, this.attrs)
-
-      this.$nextTick(() => {
-        this.isPickerUpdate = false
-      })
+      this.writePickerState(selectedDates)
     },
 
     initFlatpickr: function () {
@@ -207,6 +491,13 @@ export default function flatpickrComponent(state, attrs) {
             altFormat: this.attrs.altFormat || 'F Y',
           }),
         )
+      } else if (this.attrs.yearPicker) {
+        plugins.push(
+          new YearSelect({
+            dateFormat: this.attrs.dateFormat || 'Y',
+            altFormat: this.attrs.altFormat || 'Y',
+          }),
+        )
       } else if (this.attrs.weekPicker) {
         plugins.push(new WeekSelect({}))
       }
@@ -224,13 +515,26 @@ export default function flatpickrComponent(state, attrs) {
         }
       }
 
+      const initialState = this.getPickerStateValue()
+      const splitRangeEnd = this.usesSplitRangeEnd()
+      const hostInput = splitRangeEnd ? this.$refs.pickerInput : this.$refs.input
+
       const config = {
         disableMobile: true,
-        initialDate: normalizeState(this.state),
-        defaultDate: normalizeState(this.state),
+        initialDate: initialState,
+        defaultDate: initialState,
         static: false,
-        altInput: true,
         ...this.attrs,
+        // Split rangeEnd: hidden host + two visible Start/End displays we control.
+        altInput: splitRangeEnd ? false : (this.attrs.altInput ?? true),
+        clickOpens: splitRangeEnd ? false : (this.attrs.clickOpens ?? true),
+        allowInput: splitRangeEnd ? false : Boolean(this.attrs.allowInput),
+        positionElement: splitRangeEnd
+          ? (this.$refs.rangeStartInput ?? this.$el)
+          : undefined,
+        ignoredFocusElements: splitRangeEnd
+          ? [this.$refs.rangeStartInput, this.$refs.rangeEndInput].filter(Boolean)
+          : (this.attrs.ignoredFocusElements ?? []),
         minDate,
         maxDate,
         disable: disabledDates,
@@ -244,28 +548,95 @@ export default function flatpickrComponent(state, attrs) {
           }
 
           if (selectedDates.length === 0) {
+            this._splitRangeReplaceEnd = false
             this.setPickerState([])
 
             return
           }
 
+          // End focus with a painted committed range: Flatpickr resets to the
+          // clicked day alone — re-arm start and treat that click as the new end.
+          if (
+            this.usesSplitRangeEnd() &&
+            this._splitRangeReplaceEnd &&
+            this._splitRangeOpenFrom === 'end' &&
+            selectedDates.length === 1
+          ) {
+            const valueFormat = this.fp.config.dateFormat
+            const startValue = normalizeState(this.state)
+            const startDate = startValue
+              ? this.fp.parseDate(String(startValue), valueFormat)
+              : null
+
+            if (startDate) {
+              this._splitRangeReplaceEnd = false
+              const nextDates = sortSelectedDates([
+                new Date(startDate.getTime()),
+                new Date(selectedDates[0].getTime()),
+              ])
+
+              setRangeDatesOnPicker(this.fp, nextDates)
+              this.setPickerState(nextDates)
+
+              return
+            }
+          }
+
+          this._splitRangeReplaceEnd = false
           this.setPickerState(selectedDates)
         },
+        onValueUpdate: () => {
+          this.syncSplitRangeDisplays()
+        },
+        onOpen: () => {
+          this.syncSplitRangeDisplays()
+        },
         onClose: () => {
+          this._splitRangeReplaceEnd = false
+
+          // Incomplete range (0–1 dates): keep Livewire as-is and restore displays
+          if (this.usesSplitRangeEnd() && this.fp.selectedDates.length < 2) {
+            this.revertSplitRangeToCommittedState()
+
+            return
+          }
+
           this.syncStateFromPicker()
+          this.syncSplitRangeDisplays()
         },
       }
 
       dayjs.locale(resolveDayjsLocale(localeConfig))
       flatpickr.localize(customLocale)
 
-      this.fp = flatpickr(this.$refs.input, config)
+      this.fp = flatpickr(hostInput, config)
 
-      this.bindManualInputEvents()
-
-      if (this.state) {
-        this.syncPickerFromState(this.state)
+      if (!splitRangeEnd) {
+        this.bindManualInputEvents()
       }
+
+      this.bindSplitRangeEndInputs()
+
+      if (initialState) {
+        this.syncPickerFromState(initialState)
+      }
+
+      this.syncSplitRangeDisplays()
+
+      // Entangle can settle after first paint — re-apply combined range + displays
+      this.$nextTick(() => {
+        if (!this.usesSplitRangeEnd()) {
+          return
+        }
+
+        const committed = this.getPickerStateValue()
+
+        if (committed) {
+          this.syncPickerFromState(committed)
+        }
+
+        this.syncSplitRangeDisplays()
+      })
     },
 
     bindManualInputEvents: function () {
@@ -352,8 +723,30 @@ export default function flatpickrComponent(state, attrs) {
       }
     },
 
+    revertSplitRangeToCommittedState: function () {
+      if (!this.fp || !this.usesSplitRangeEnd()) {
+        return
+      }
+
+      const committed = this.getPickerStateValue()
+
+      if (committed) {
+        this.syncPickerFromState(committed)
+      } else {
+        this.fp.clear(false)
+      }
+
+      this.syncSplitRangeDisplays()
+    },
+
     syncStateFromPicker: function () {
       if (!this.fp) {
+        return
+      }
+
+      if (this.usesSplitRangeEnd() && this.fp.selectedDates.length < 2) {
+        this.revertSplitRangeToCommittedState()
+
         return
       }
 
@@ -419,47 +812,68 @@ export default function flatpickrComponent(state, attrs) {
 
       if (normalized === null) {
         this.fp.clear()
+        this.syncSplitRangeDisplays()
 
         return
       }
 
-      if (isRangeMode(this.attrs) && this.attrs.enableTime && typeof normalized === 'string') {
-        const separator = this.fp.l10n?.rangeSeparator ?? this.attrs.rangeSeparator ?? ' to '
+      if (isRangeMode(this.attrs) || this.attrs.multiplePicker) {
+        const format = this.fp.config.dateFormat
+        let parts = null
 
-        if (normalized.includes(separator)) {
-          const parts = normalized.split(separator).map((part) => part.trim())
+        if (Array.isArray(normalized)) {
+          parts = normalized.map((part) => String(part).trim()).filter(Boolean)
+        } else if (typeof normalized === 'string' && isRangeMode(this.attrs)) {
+          const separator = this.fp.l10n?.rangeSeparator ?? this.attrs.rangeSeparator ?? ' to '
 
-          if (parts.length === 2) {
-            const format = this.fp.config.dateFormat
-            const dates = parts
-              .map((part) => this.fp.parseDate(part, format))
-              .filter(Boolean)
+          if (normalized.includes(separator)) {
+            parts = normalized.split(separator).map((part) => part.trim()).filter(Boolean)
+          }
+        } else if (typeof normalized === 'string' && this.attrs.multiplePicker) {
+          const separator = this.attrs.conjunction ?? ', '
+          parts = normalized.split(separator).map((part) => part.trim()).filter(Boolean)
+        }
 
-            if (dates.length === 2) {
-              const sortedDates = sortSelectedDates(dates)
+        if (parts?.length) {
+          const dates = parts.map((part) => this.fp.parseDate(part, format)).filter(Boolean)
 
-              setRangeDatesOnPicker(this.fp, sortedDates)
+          if (isRangeMode(this.attrs) && dates.length >= 2) {
+            const sortedDates = sortSelectedDates(dates)
 
-              const sortedState = formatSelectedDates(this.fp, sortedDates, this.attrs)
+            setRangeDatesOnPicker(this.fp, sortedDates)
 
-              if (sortedState !== normalized) {
-                this.isPickerUpdate = true
-                this.state = sortedState
+            const sortedState = usesArrayState(this.attrs)
+              ? formatSelectedDatesAsArray(this.fp, sortedDates, this.attrs)
+              : formatSelectedDates(this.fp, sortedDates, this.attrs)
 
-                this.$nextTick(() => {
-                  this.isPickerUpdate = false
-                })
+            const stateMatches = usesArrayState(this.attrs)
+              ? Array.isArray(normalized) &&
+                normalized.length === sortedState.length &&
+                normalized.every((value, index) => value === sortedState[index])
+              : sortedState === normalized
 
-                return
-              }
+            if (!stateMatches) {
+              this.writePickerState(sortedDates)
 
               return
             }
+
+            this.syncSplitRangeDisplays()
+
+            return
+          }
+
+          if (dates.length) {
+            this.fp.setDate(dates, false)
+            this.syncSplitRangeDisplays()
+
+            return
           }
         }
       }
 
       this.fp.setDate(normalized, false)
+      this.syncSplitRangeDisplays()
     },
   }
 }
