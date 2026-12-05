@@ -153,6 +153,8 @@ Flatpickr::make('booking_period')
 
 Use this when you want `$get('booking_period')` / `afterStateUpdated` to see an array without waiting for dehydrate. Do not combine `asArray()` with `rangeEnd()` — split fields already store two scalars.
 
+![Date range with asArray live state](docs/images/range-asarray-and-dual-inputs.png)
+
 ### Split range across two fields (`rangeEnd`)
 
 When your model uses separate `starts_at` and `ends_at` columns, bind the range picker to the start field and name the end field explicitly. The package renders a **grouped Start | End pair** that shares **one** range calendar. Do not add a second Flatpickr on `ends_at`.
@@ -165,6 +167,8 @@ Flatpickr::make('starts_at')
     ->format('Y-m-d');
 ```
 
+![Grouped Start | End inputs with split Livewire state](docs/images/range-end-dual-inputs.png)
+
 #### Dual-input behaviour
 
 | Focus | Calendar behaviour |
@@ -175,6 +179,8 @@ Flatpickr::make('starts_at')
 | Close mid-range | Incomplete picks do not change Livewire; Start/End **displays** revert to the committed state. |
 
 Validation rules on `ends_at` (for example `after:starts_at`) still work because the end value is kept in sync while the user selects a complete range. Datetime ranges keep each date’s own time when the user picks in reverse chronological order.
+
+![Shared range calendar opened from the End input](docs/images/range-end-picker-open.png)
 
 #### Date & time range
 
@@ -232,6 +238,16 @@ Theme previews are included in the [screenshots](#theme-gallery) below.
 #### Date range
 
 ![Date range picker](https://github.com/user-attachments/assets/3bcac5ad-5bfc-4a33-a320-3027c1e6a086)
+
+#### Date range (`asArray`)
+
+![Date range with asArray live state](docs/images/range-asarray-and-dual-inputs.png)
+
+#### Split range (`rangeEnd`)
+
+![Grouped Start | End inputs](docs/images/range-end-dual-inputs.png)
+
+![Shared range calendar for dual inputs](docs/images/range-end-picker-open.png)
 
 #### Date & time
 
