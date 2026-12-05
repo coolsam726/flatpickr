@@ -11,6 +11,7 @@ const flatpickrLocales = flatpickrLocalesImport.default ?? flatpickrLocalesImpor
 
 import MonthSelect from 'flatpickr/dist/esm/plugins/monthSelect/index.js'
 import WeekSelect from 'flatpickr/dist/esm/plugins/weekSelect/weekSelect.js'
+import YearSelect from '../plugins/yearSelect.js'
 import { parseTypedDate } from './typed-input.js'
 
 dayjs.extend(advancedFormat)
@@ -286,24 +287,47 @@ export default function flatpickrComponent(state, attrs, rangeEndState = null) {
         return
       }
 
+      this._splitRangeReplaceEnd = false
+
       const valueFormat = this.fp.config.dateFormat
       const startValue = normalizeState(this.state)
       const endValue = normalizeState(this.rangeEndState)
       const startDate = startValue ? this.fp.parseDate(String(startValue), valueFormat) : null
       const endDate = endValue ? this.fp.parseDate(String(endValue), valueFormat) : null
 
-      // End focused and start already set → next click completes the end only
+      // End focused and start already set → next click completes/replaces the end
       if (from === 'end' && startDate) {
-        this.fp.selectedDates = [new Date(startDate.getTime())]
-        this.fp.latestSelectedDateObj = this.fp.selectedDates[0]
+        if (endDate) {
+          // Keep the committed range painted; the next day click replaces end only
+          setRangeDatesOnPicker(this.fp, [
+            new Date(startDate.getTime()),
+            new Date(endDate.getTime()),
+          ])
+          this._splitRangeReplaceEnd = true
+        } else {
+          this.fp.selectedDates = [new Date(startDate.getTime())]
+          this.fp.latestSelectedDateObj = this.fp.selectedDates[0]
+          this.fp.redraw()
+        }
+
         // Prefer end's month when end is set; otherwise stay on start
         this.fp.jumpToDate(endDate ?? startDate, false)
-        this.fp.redraw()
 
         return
       }
 
-      // Start focused (or End with no start) → fresh two-click range
+      // Both dates committed → show the range (Start click still begins a fresh pick)
+      if (startDate && endDate) {
+        setRangeDatesOnPicker(this.fp, [
+          new Date(startDate.getTime()),
+          new Date(endDate.getTime()),
+        ])
+        this.fp.jumpToDate(from === 'end' ? endDate : startDate, false)
+
+        return
+      }
+
+      // Start focused (or End with no start) and incomplete state → fresh two-click range
       this.fp.clear(false)
 
       // End + empty start: neither side set → open on today
@@ -467,6 +491,13 @@ export default function flatpickrComponent(state, attrs, rangeEndState = null) {
             altFormat: this.attrs.altFormat || 'F Y',
           }),
         )
+      } else if (this.attrs.yearPicker) {
+        plugins.push(
+          new YearSelect({
+            dateFormat: this.attrs.dateFormat || 'Y',
+            altFormat: this.attrs.altFormat || 'Y',
+          }),
+        )
       } else if (this.attrs.weekPicker) {
         plugins.push(new WeekSelect({}))
       }
@@ -517,11 +548,41 @@ export default function flatpickrComponent(state, attrs, rangeEndState = null) {
           }
 
           if (selectedDates.length === 0) {
+            this._splitRangeReplaceEnd = false
             this.setPickerState([])
 
             return
           }
 
+          // End focus with a painted committed range: Flatpickr resets to the
+          // clicked day alone — re-arm start and treat that click as the new end.
+          if (
+            this.usesSplitRangeEnd() &&
+            this._splitRangeReplaceEnd &&
+            this._splitRangeOpenFrom === 'end' &&
+            selectedDates.length === 1
+          ) {
+            const valueFormat = this.fp.config.dateFormat
+            const startValue = normalizeState(this.state)
+            const startDate = startValue
+              ? this.fp.parseDate(String(startValue), valueFormat)
+              : null
+
+            if (startDate) {
+              this._splitRangeReplaceEnd = false
+              const nextDates = sortSelectedDates([
+                new Date(startDate.getTime()),
+                new Date(selectedDates[0].getTime()),
+              ])
+
+              setRangeDatesOnPicker(this.fp, nextDates)
+              this.setPickerState(nextDates)
+
+              return
+            }
+          }
+
+          this._splitRangeReplaceEnd = false
           this.setPickerState(selectedDates)
         },
         onValueUpdate: () => {
@@ -531,6 +592,8 @@ export default function flatpickrComponent(state, attrs, rangeEndState = null) {
           this.syncSplitRangeDisplays()
         },
         onClose: () => {
+          this._splitRangeReplaceEnd = false
+
           // Incomplete range (0–1 dates): keep Livewire as-is and restore displays
           if (this.usesSplitRangeEnd() && this.fp.selectedDates.length < 2) {
             this.revertSplitRangeToCommittedState()

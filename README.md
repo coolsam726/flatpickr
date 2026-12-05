@@ -1,19 +1,14 @@
 # Filament Flatpickr
 
-<p align="center">
-    <a href="https://github.com/coolsam726/flatpickr/actions/workflows/run-tests.yml"><img src="https://img.shields.io/github/actions/workflow/status/coolsam726/flatpickr/run-tests.yml?branch=main&label=CI&style=for-the-badge&logo=github" alt="CI"></a>
-    <a href="https://codecov.io/gh/coolsam726/flatpickr"><img src="https://img.shields.io/codecov/c/github/coolsam726/flatpickr/main?style=for-the-badge&logo=codecov" alt="Coverage"></a>
-    <a href="https://packagist.org/packages/coolsam/flatpickr"><img src="https://img.shields.io/packagist/v/coolsam/flatpickr?style=for-the-badge&logo=packagist&logoColor=white" alt="Latest Version on Packagist"></a>
-    <a href="https://packagist.org/packages/coolsam/flatpickr"><img src="https://img.shields.io/packagist/dt/coolsam/flatpickr?style=for-the-badge&logo=packagist&logoColor=white" alt="Total Downloads"></a>
-</p>
+![Filament Flatpickr: date, time, week, month, year, and multiple-date pickers](docs/images/thumbnail.png)
 
-<p align="center">
-    A Filament form field powered by <a href="https://flatpickr.js.org/">Flatpickr</a> — date, time, range, week, month, year, and multi-date picking with a fluent API.
-</p>
+Flatpickr-powered date, time, week, month, year, and multiple-date pickers for Filament.
 
-<p align="center">
-    <img src="https://github.com/user-attachments/assets/334ea64a-48c3-48bc-a640-72162802a646" alt="Filament Flatpickr preview">
-</p>
+[![CI](https://img.shields.io/github/actions/workflow/status/coolsam726/flatpickr/run-tests.yml?branch=main&label=CI&style=for-the-badge&logo=github)](https://github.com/coolsam726/flatpickr/actions/workflows/run-tests.yml)
+[![Coverage](https://img.shields.io/codecov/c/github/coolsam726/flatpickr/main?style=for-the-badge&logo=codecov)](https://codecov.io/gh/coolsam726/flatpickr)
+[![Latest Version on Packagist](https://img.shields.io/packagist/v/coolsam/flatpickr?style=for-the-badge&logo=packagist&logoColor=white)](https://packagist.org/packages/coolsam/flatpickr)
+[![Total Downloads](https://img.shields.io/packagist/dt/coolsam/flatpickr?style=for-the-badge&logo=packagist&logoColor=white)](https://packagist.org/packages/coolsam/flatpickr)
+[![Plumb score](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fcoolsam726%2Fflatpickr%2Fbadges%2Fplumb.json&style=for-the-badge&cacheSeconds=300)](https://plumbphp.dev/packages/coolsam/flatpickr)
 
 ## Supported versions
 
@@ -78,7 +73,7 @@ use Coolsam\Flatpickr\Forms\Components\Flatpickr;
 Flatpickr::make('start_time')->timePicker();
 Flatpickr::make('week_number')->weekPicker()->format('W Y');
 Flatpickr::make('month')->monthPicker()->format('Y-m')->displayFormat('F Y');
-Flatpickr::make('year')->yearPicker();
+Flatpickr::make('year')->yearPicker(); // two-decade nav + 4×5 year grid
 Flatpickr::make('range')->rangePicker();
 Flatpickr::make('range_array')->rangePicker()->asArray(); // live state: ['2026-01-01', '2026-12-31']
 Flatpickr::make('starts_at')->rangePicker()->rangeEnd('ends_at')->format('Y-m-d');
@@ -173,8 +168,8 @@ Flatpickr::make('starts_at')
 
 | Focus | Calendar behaviour |
 |-------|--------------------|
-| **Start** | Always a **fresh** two-click range (selection cleared in the picker; Livewire unchanged until a complete range is chosen). |
-| **End** (start set) | Start is armed; the next click sets **end** only. Calendar jumps to the **end** month when end is set, otherwise the **start** month. |
+| **Start** | Begins a **fresh** two-click range (Livewire unchanged until a complete range is chosen). If both dates are already set, the calendar still shows that selection until the first new click. |
+| **End** (start set) | Next click sets **end** only. If both dates are set, the committed range is painted; calendar jumps to the **end** month when end is set, otherwise the **start** month. |
 | **End** (start empty) | Same as a fresh pick; calendar opens on **today**. |
 | Close mid-range | Incomplete picks do not change Livewire; Start/End **displays** revert to the committed state. |
 
@@ -268,6 +263,10 @@ Theme previews are included in the [screenshots](#theme-gallery) below.
 #### Month
 
 ![Month picker](https://github.com/user-attachments/assets/e542c3d7-08ac-411d-874b-7ae0718ea000)
+
+#### Year
+
+`->yearPicker()` opens a custom 4×5 year grid covering two decades, with prev/next stepping by 20 years. There is no upstream Flatpickr yearSelect plugin — this package ships its own.
 
 ### Theme gallery
 

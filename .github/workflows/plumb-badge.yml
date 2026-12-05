@@ -1,0 +1,43 @@
+name: plumb-badge
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: plumb-badge
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: source
+
+      - name: Checkout badges branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: badges
+          path: badges
+
+      - name: Generate badge data
+        run: python3 source/.github/scripts/plumb-badge.py coolsam/flatpickr badges/plumb.json
+
+      - name: Commit when the score changed
+        working-directory: badges
+        run: |
+          if git diff --quiet; then
+            echo "Plumb score unchanged."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "Update Plumb badge data"
+          git push

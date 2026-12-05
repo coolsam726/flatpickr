@@ -307,6 +307,57 @@ span.flatpickr-weekday {
     }
 }
 
+/* YearSelect — 4×5 two-decade window (custom plugin; Flatpickr has no upstream yearSelect) */
+.flatpickr-yearSelect .flatpickr-yearSelect-decade {
+    @apply bg-white p-0.5 rounded text-gray-800 dark:bg-gray-800 dark:text-gray-50 font-bold;
+    display: inline-block;
+    font-size: 1rem;
+    line-height: 2rem;
+    min-width: 7.5rem;
+    margin: 0;
+    text-align: center;
+    pointer-events: none;
+    opacity: 1;
+    position: static;
+}
+
+.flatpickr-yearSelect-years {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.25rem;
+    width: 100%;
+    margin: 0.5rem 0 0;
+    box-sizing: border-box;
+}
+
+/* Mirror monthSelect cell chrome so year tiles match month tiles */
+.flatpickr-yearSelect-year {
+    background: none;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    box-sizing: border-box;
+    cursor: pointer;
+    display: inline-block;
+    font-weight: 400;
+    height: auto !important;
+    line-height: 1.5 !important;
+    justify-content: center;
+    margin: 0 !important;
+    max-width: none !important;
+    padding: 10px;
+    position: relative;
+    text-align: center;
+    width: 100% !important;
+    flex: none !important;
+    @apply bg-white dark:bg-gray-800 hover:border-primary-50 dark:hover:border-primary-500 hover:bg-gray-50 dark:hover:bg-gray-700 text-gray-800 dark:text-gray-50;
+    &.today {
+        @apply border-primary-500 hover:bg-gray-100 hover:border-primary-500 hover:text-gray-800 dark:hover:text-white dark:hover:bg-gray-800;
+    }
+    &.selected {
+        @apply border-primary-500 bg-primary-500 dark:bg-gray-800 hover:border-primary-50 dark:hover:border-primary-500 dark:border-primary-500 dark:text-gray-50;
+    }
+}
+
 /*// Number input*/
 .numInputWrapper {
     span {
@@ -405,7 +456,7 @@ span.flatpickr-weekday {
             5px 0 0 #e6e6e6;
 }
 
-.flatpickr-day,.flatpickr-monthSelect-month {
+.flatpickr-day,.flatpickr-monthSelect-month,.flatpickr-yearSelect-year {
     &.inRange,
     &.prevMonthDay.inRange,
     &.nextMonthDay.inRange,
