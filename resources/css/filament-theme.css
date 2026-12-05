@@ -2,11 +2,10 @@
 
 :root {
     --flatpickr-padding-y: 0.5rem;
-    --flatpickr-padding-x: 0rem;
-    --flatpickr-width: 300px;
-    --flatpickr-width-week-numbers: 300px;
+    --flatpickr-padding-x: 0.5rem;
+    --flatpickr-width: 308px;
+    --flatpickr-width-week-numbers: 328px;
     --flatpickr-day-height: 36px;
-    --flatpickr-day-width: 100%;
     --flatpickr-time-height: 46px;
     --dropdown-box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.15);
     --dropdown-border-radius: 0.25rem;
@@ -21,11 +20,13 @@
     min-width: var(--flatpickr-width) !important;
     font-family: inherit;
     border: 0;
+    padding: var(--flatpickr-padding-y) var(--flatpickr-padding-x);
+    box-sizing: border-box;
 
     box-shadow: var(--dropdown-box-shadow);
     background-color: var(--body-bg);
     border-radius: var(--dropdown-border-radius);
-    @apply bg-white rounded-xl mt-1 dark:bg-gray-700 dark:text-primary-50;
+    @apply bg-white rounded-xl mt-1 dark:bg-gray-900 dark:text-gray-50 dark:ring-1 dark:ring-white/10;
 
     &:before,
     &:after {
@@ -34,43 +35,95 @@
     &.hasWeeks {
         width: var(--flatpickr-width-week-numbers) !important;
     }
+
+    /* showMonths > 1: grow to two month columns; don't clamp to the field width */
+    &.multiMonth {
+        width: calc(var(--flatpickr-width) * 2) !important;
+        max-width: none;
+        min-width: calc(var(--flatpickr-width) * 2) !important;
+    }
 }
 
-/* Months container*/
-.flatpickr-months {
-    padding: 0 var(--flatpickr-padding-x);
-    padding-top: var(--flatpickr-padding-y);
-}
-
-/*// Inner container*/
+/* Months / grid inherit the calendar's padding — avoid stacking extra insets */
+.flatpickr-months,
 .flatpickr-innerContainer {
-    padding: var(--flatpickr-padding-y) var(--flatpickr-padding-x);
+    padding: 0;
 }
 
-/*// Day containers*/
+/*// Day containers — flatpickr hardcodes 307.875px; override so a single month fits the padded calendar */
+.flatpickr-rContainer {
+    width: 100%;
+}
+
+.flatpickr-weekdays,
+.flatpickr-days {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+}
+
 .flatpickr-days {
     position: relative;
-    overflow: hidden;
-    display: -webkit-box;
-    display: -webkit-flex;
-    display: -ms-flexbox;
+    overflow: visible;
     display: flex;
-    -webkit-box-align: start;
-    -webkit-align-items: flex-start;
-    -ms-flex-align: start;
     align-items: flex-start;
     justify-content: flex-start;
-    width: 100%;
-    @apply border-l border-r border-gray-50 dark:border-gray-500;
+    border: 0;
+
+    .dayContainer {
+        width: 100% !important;
+        min-width: 0 !important;
+        max-width: 100% !important;
+        justify-content: flex-start;
+    }
+}
+
+/* Multi-month: equal flex columns aligned with the month headers */
+.flatpickr-calendar.multiMonth {
+    .flatpickr-rContainer {
+        width: 100%;
+    }
+
+    .flatpickr-weekdays,
+    .flatpickr-days {
+        width: 100% !important;
+        min-width: 0 !important;
+        max-width: none !important;
+    }
+
+    .flatpickr-days .dayContainer,
+    .dayContainer {
+        width: auto !important;
+        min-width: 0 !important;
+        max-width: none !important;
+        flex: 1 1 0;
+    }
+
+    .flatpickr-weekdaycontainer {
+        width: auto;
+        min-width: 0;
+        flex: 1 1 0;
+    }
+
+    .flatpickr-innerContainer {
+        @apply pl-0 pr-0;
+    }
 }
 
 /*// Months*/
 .flatpickr-months {
+    /* Anchor prev/next here so calendar padding doesn't pull them above the month/year */
+    position: relative;
+    height: 46px;
+
     .flatpickr-month {
         background: transparent;
         color: slategray;
         fill: slategray;
-        height: 46px;
+        height: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
     }
 
     .flatpickr-prev-month,
@@ -78,10 +131,15 @@
         display: flex;
         align-items: center;
         justify-content: center;
+        box-sizing: border-box;
+        height: 2rem;
+        width: 2rem;
+        padding: 0;
+        top: 50%;
+        transform: translateY(-50%);
         border-radius: var(--border-radius);
-        top: 1rem;
-        @apply bg-primary-50 text-primary-500 dark:bg-gray-700 dark:text-primary-50
-        hover:bg-primary-100 dark:hover:bg-gray-800 hover:text-primary-500 dark:hover:text-primary-100;
+        @apply bg-primary-50 text-primary-500 dark:bg-gray-800 dark:text-gray-50
+        hover:bg-primary-100 dark:hover:bg-gray-700 hover:text-primary-500 dark:hover:text-primary-100;
 
         svg {
             @apply fill-gray-900 dark:fill-gray-50 hover:fill-primary-500;
@@ -93,14 +151,14 @@
     .flatpickr-prev-month.flatpickr-prev-month,
     .flatpickr-next-month.flatpickr-prev-month {
         /*rtl:begin:ignore*/
-        left: var(--flatpickr-padding-x);
+        left: 0;
         /*rtl:end:ignore*/
     }
 
     .flatpickr-prev-month.flatpickr-next-month,
     .flatpickr-next-month.flatpickr-next-month {
         /*rtl:begin:ignore*/
-        right: var(--flatpickr-padding-x);
+        right: 0;
         /*rtl:end:ignore*/
     }
 }
@@ -109,10 +167,21 @@
 .flatpickr-current-month {
     @apply font-bold;
     color: inherit;
+    position: static;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    width: auto;
+    left: auto;
+    padding: 0;
+    transform: none;
+    line-height: 1;
 
     .numInputWrapper {
         @apply rounded-2xl;
         width: 65px;
+        height: 2rem;
 
         span {
             &.arrowUp {
@@ -127,11 +196,12 @@
 
     .flatpickr-monthDropdown-months {
         border: 0 !important;
-        @apply bg-white dark:bg-gray-700;
+        @apply bg-white dark:bg-gray-800;
         font-size: 1rem;
-        @apply text-gray-800 dark:text-gray-50 hover:bg-gray-100 dark:hover:bg-gray-900;
-        padding: 0.5rem 0.75rem;
-        margin-right: 0.5rem;
+        @apply text-gray-800 dark:text-gray-50 hover:bg-gray-100 dark:hover:bg-gray-700;
+        height: 2rem;
+        padding: 0 0.75rem;
+        margin: 0 0.5rem 0 0;
         outline: none !important;
         appearance: none;
         -moz-appearance: none;
@@ -147,20 +217,28 @@
     }
 
     span.cur-month {
-        @apply bg-white p-0.5 rounded text-gray-800 dark:bg-gray-700 dark:text-gray-50 font-bold;
+        @apply bg-white p-0.5 rounded text-gray-800 dark:bg-gray-800 dark:text-gray-50 font-bold;
         font-size: 1rem;
+        margin: 0;
     }
 
     input.cur-year {
         font-size: 1.1rem;
-        padding: 0.5rem 0.75rem !important;
+        height: 2rem;
+        padding: 0 0.5rem !important;
         outline: 0 !important;
-        @apply text-gray-800 dark:text-gray-100 font-semibold text-sm p-0.5;
+        @apply text-gray-800 dark:text-gray-100 font-semibold text-sm;
     }
 }
 
 /*// Week days*/
+.flatpickr-weekdaycontainer {
+    width: 100%;
+}
+
 span.flatpickr-weekday {
+    flex: 1 1 0;
+    max-width: none;
     font-size: 1rem;
     @apply text-gray-700 font-semibold dark:text-gray-50;
 }
@@ -206,8 +284,21 @@ span.flatpickr-weekday {
     }
 }
 
+/* Keep a true 3×4 month grid — width:33% + margins wraps to 2 columns once the calendar is padded */
+.flatpickr-monthSelect-months {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.25rem;
+    width: 100%;
+    margin: 0.5rem 0 0;
+    box-sizing: border-box;
+}
+
 .flatpickr-monthSelect-month {
-    @apply bg-white dark:bg-gray-700 hover:border-primary-50 dark:hover:border-primary-500 hover:bg-gray-50 dark:hover:bg-gray-800 text-gray-800 dark:text-gray-50;
+    width: 100% !important;
+    margin: 0 !important;
+    box-sizing: border-box;
+    @apply bg-white dark:bg-gray-800 hover:border-primary-50 dark:hover:border-primary-500 hover:bg-gray-50 dark:hover:bg-gray-700 text-gray-800 dark:text-gray-50;
     &.today {
         @apply border-primary-500 hover:bg-gray-100 hover:border-primary-500 hover:text-gray-800 dark:hover:text-white dark:hover:bg-gray-800;
     }
@@ -250,13 +341,19 @@ span.flatpickr-weekday {
 }
 
 /*// Day*/
+.dayContainer {
+    width: 100%;
+}
+
 .flatpickr-day {
     font-size: 1rem;
     @apply rounded-[var(--border-radius)];
     box-shadow: none !important;
     height: var(--flatpickr-day-height);
-    width: var(--flatpickr-day-width);
-    max-width: 100% !important;
+    /* One seventh of the row — flex-basis:0 lets ~14 tiny days squeeze onto a line */
+    flex: 0 0 14.2857%;
+    width: 14.2857%;
+    max-width: none !important;
     margin: 0;
     line-height: var(--flatpickr-day-height);
     @apply text-gray-600 dark:text-gray-50;
@@ -294,11 +391,6 @@ span.flatpickr-weekday {
 /*// Week numbers*/
 .flatpickr-weekwrapper {
     margin-right: 5px;
-}
-.flatpickr-calendar.multiMonth {
-    .flatpickr-innerContainer {
-        @apply pl-0 pr-0;
-    }
 }
 
 .flatpickr-calendar.multiMonth
@@ -410,4 +502,24 @@ span.flatpickr-weekday {
         @apply !bg-primary-500 !text-white dark:bg-gray-800 dark:text-gray-50;
         border-color: transparent;
     }
+}
+
+/* rangeEnd(): grouped Start | End inputs sharing one calendar */
+.fi-fo-flatpickr-range-end {
+    @apply relative grid w-full grid-cols-1 items-stretch gap-2 sm:grid-cols-[1fr_auto_1fr] sm:gap-3;
+}
+
+.fi-fo-flatpickr-range-end-host {
+    @apply pointer-events-none absolute m-[-1px] h-px w-px overflow-hidden border-0 p-0 opacity-0;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+}
+
+.fi-fo-flatpickr-range-end-start,
+.fi-fo-flatpickr-range-end-end {
+    @apply min-w-0;
+}
+
+.fi-fo-flatpickr-range-end-separator {
+    @apply hidden self-center px-0.5 text-sm font-medium text-gray-400 select-none sm:block dark:text-gray-500;
 }

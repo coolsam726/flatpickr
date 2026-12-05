@@ -146,6 +146,13 @@ class Flatpickr extends Field
 
     protected string | Closure | null $rangeEndField = null;
 
+    /**
+     * Keep range/multiple live state as an array of date strings instead of a
+     * joined string (e.g. ['2026-01-01', '2026-12-31']). Opt-in; default is the
+     * combined string for the picker display binding.
+     */
+    protected bool | Closure $asArray = false;
+
     protected bool | Closure $multiplePicker = false;
 
     protected bool | Closure $timePicker = false;
@@ -405,21 +412,95 @@ class Flatpickr extends Field
             $state = $stateCast->get($state);
         }
 
+        $startPath = $this->getDehydrationStatePath();
+        $endPath = $this->getRangeEndStatePath();
+
+        if (blank($state)) {
+            return [
+                $startPath => null,
+                $endPath => null,
+            ];
+        }
+
+        $isCombinedRange = is_array($state)
+            ? count($state) >= 2
+            : $this->stateContainsRangeSeparator($state);
+
+        // Start-only live state (after Alpine / afterStateUpdated split). Avoid
+        // dehydrateFlatpickr()'s brute-force splitter, which can invent a second
+        // date from a single Y-m-d string.
+        if (! $isCombinedRange) {
+            return [
+                $startPath => $this->dehydrateSingleRangeSide($state),
+                $endPath => $this->dehydrateRangeEndSiblingState(),
+            ];
+        }
+
         $dehydrated = static::dehydrateFlatpickr($this, $state);
 
         if (! is_array($dehydrated)) {
             return [
-                $this->getDehydrationStatePath() => $dehydrated,
-                $this->getRangeEndStatePath() => null,
+                $startPath => $dehydrated,
+                $endPath => $this->dehydrateRangeEndSiblingState(),
             ];
         }
 
         [$start, $end] = array_pad($dehydrated, 2, null);
 
         return [
-            $this->getDehydrationStatePath() => $start,
-            $this->getRangeEndStatePath() => $end,
+            $startPath => $start,
+            $endPath => $end,
         ];
+    }
+
+    protected function dehydrateSingleRangeSide(mixed $state): mixed
+    {
+        if ($state instanceof CarbonInterface) {
+            return $state;
+        }
+
+        $parsed = $this->parseToCarbon($state);
+
+        if (! $parsed) {
+            return null;
+        }
+
+        $parsed = $parsed->setTimezone(config('app.timezone'));
+
+        if (! $this->isNative()) {
+            return $parsed->format($this->getPhpFormat());
+        }
+
+        if (! $this->hasTime()) {
+            return $parsed->toDateString();
+        }
+
+        $precision = $this->hasSeconds() ? 'second' : 'minute';
+
+        if (! $this->hasDate()) {
+            return $parsed->toTimeString($precision);
+        }
+
+        return $parsed->toDateTimeString($precision);
+    }
+
+    protected function dehydrateRangeEndSiblingState(): mixed
+    {
+        if (! isset($this->container)) {
+            return null;
+        }
+
+        $endState = $this->makeGetUtility()($this->getRangeEndField());
+
+        if (blank($endState)) {
+            return null;
+        }
+
+        if ($this->stateContainsRangeSeparator($endState)) {
+            return $this->resolveRangeEndStateValue($endState);
+        }
+
+        return $this->dehydrateSingleRangeSide($endState);
     }
 
     /**
@@ -475,6 +556,11 @@ class Flatpickr extends Field
         }
 
         $sorted = static::sortRangeDates($parts, $this);
+
+        if ($this->isAsArray() && ! $this->hasRangeEndField()) {
+            return $sorted;
+        }
+
         $normalized = implode($this->getRangeSeparator(), $sorted);
 
         return $normalized === $state ? $state : $normalized;
@@ -505,6 +591,38 @@ class Flatpickr extends Field
         return $end->format($this->getPhpFormat());
     }
 
+    protected function resolveRangeStartStateValue(mixed $state): ?string
+    {
+        if (blank($state)) {
+            return null;
+        }
+
+        $dates = is_array($state)
+            ? $state
+            : static::splitRangeString((string) $state, $this, allowBruteForce: false);
+
+        if (count($dates) < 1 || blank($dates[0])) {
+            return null;
+        }
+
+        $dates = static::sortRangeDates($dates, $this);
+
+        $start = $this->parseToCarbon($dates[0]);
+
+        if (! $start) {
+            return null;
+        }
+
+        return $start->format($this->getPhpFormat());
+    }
+
+    protected function stateContainsRangeSeparator(mixed $state): bool
+    {
+        return is_string($state)
+            && filled($this->getRangeSeparator())
+            && str($state)->contains($this->getRangeSeparator());
+    }
+
     protected function syncRangeEndField(mixed $state, Set $set): void
     {
         if (blank($state)) {
@@ -513,13 +631,22 @@ class Flatpickr extends Field
             return;
         }
 
-        $endValue = $this->resolveRangeEndStateValue($state);
+        // Combined picker strings still arrive from tests / legacy clients —
+        // split them into start-only + end-only live state. When Alpine already
+        // wrote start/end separately, leave the sibling end value alone.
+        if (! ($this->stateContainsRangeSeparator($state) || is_array($state))) {
+            return;
+        }
 
-        if ($endValue === null) {
+        $endValue = $this->resolveRangeEndStateValue($state);
+        $startValue = $this->resolveRangeStartStateValue($state);
+
+        if ($endValue === null || $startValue === null) {
             return;
         }
 
         $set($this->getRangeEndField(), $endValue);
+        $this->state($startValue);
     }
 
     // Methods needed by the view
@@ -792,11 +919,15 @@ class Flatpickr extends Field
         } elseif ($component->isRangePicker()) {
             $conjunction = $component->getRangeSeparator();
             if (is_array($state)) {
-                $state = collect($state)->map(static fn ($date) => $component->parseStoredState($date));
+                $parts = $state;
             } else {
-                $state = collect([$state])->map(static fn ($date) => $component->parseStoredState($date));
+                $parts = static::splitRangeString((string) $state, $component, allowBruteForce: false);
+                if (count($parts) < 2) {
+                    $parts = [$state];
+                }
             }
-            $state = $state
+            $state = collect($parts)
+                ->map(static fn ($date) => $component->parseStoredState($date))
                 ->filter(static fn ($date) => $date instanceof CarbonInterface)
                 ->take(2);
         } else {
@@ -827,7 +958,7 @@ class Flatpickr extends Field
 
             $component->state($state->toDateTimeString($precision));
         } elseif ($state instanceof Collection) {
-            $state = $state->map(function ($date) use ($component) {
+            $formatted = $state->map(function ($date) use ($component) {
                 if (! $component->isNative()) {
                     return $date->format($component->getPhpFormat());
                 }
@@ -840,8 +971,19 @@ class Flatpickr extends Field
                 }
 
                 return $date->toDateTimeString($precision);
-            })->implode($conjunction);
-            $component->state($state);
+            })->values();
+
+            if (
+                $component->isAsArray()
+                && ! $component->hasRangeEndField()
+                && ($component->isRangePicker() || $component->isMultiplePicker())
+            ) {
+                $component->state($formatted->all());
+
+                return;
+            }
+
+            $component->state($formatted->implode($conjunction));
 
             return;
         } else {
@@ -998,22 +1140,39 @@ class Flatpickr extends Field
     {
         parent::setUp();
 
-        $this->afterStateHydrated(function (Flatpickr $component, $state, Get $get): void {
+        $this->afterStateHydrated(function (Flatpickr $component, $state, Get $get, Set $set): void {
             if ($component->hasRangeEndField() && $component->isRangePicker()) {
                 $endState = $get($component->getRangeEndField());
 
-                if (
-                    is_string($state)
-                    && filled($component->getRangeSeparator())
-                    && str($state)->contains($component->getRangeSeparator())
-                ) {
-                    $component->state($component->normalizeSortedRangeState($state));
+                // Legacy / mid-edit combined string on the start path → split live.
+                if ($component->stateContainsRangeSeparator($state)) {
+                    $normalized = $component->normalizeSortedRangeState($state);
+                    $startValue = $component->resolveRangeStartStateValue($normalized);
+                    $endValue = $component->resolveRangeEndStateValue($normalized);
+
+                    if (filled($startValue)) {
+                        $component->state($startValue);
+                    }
+
+                    if (filled($endValue)) {
+                        $set($component->getRangeEndField(), $endValue);
+                    }
 
                     return;
                 }
 
                 if (filled($state) && filled($endState)) {
-                    $component->hydrateFlatpickr($component, static::sortRangeDates([$state, $endState], $component));
+                    $sorted = static::sortRangeDates([$state, $endState], $component);
+                    $startValue = $component->resolveRangeStartStateValue($sorted);
+                    $endValue = $component->resolveRangeEndStateValue($sorted);
+
+                    if (filled($startValue)) {
+                        $component->state($startValue);
+                    }
+
+                    if (filled($endValue) && $endValue !== $endState) {
+                        $set($component->getRangeEndField(), $endValue);
+                    }
 
                     return;
                 }
@@ -1401,6 +1560,23 @@ class Flatpickr extends Field
         return $this;
     }
 
+    /**
+     * Opt in to live (and hydrated) state as an array of date strings for
+     * range/multiple pickers, e.g. ['2026-01-01', '2026-12-31'] instead of
+     * "2026-01-01 to 2026-12-31". Does not apply when using rangeEnd().
+     */
+    public function asArray(bool | Closure $condition = true): static
+    {
+        $this->asArray = $condition;
+
+        return $this;
+    }
+
+    public function isAsArray(): bool
+    {
+        return (bool) $this->evaluate($this->asArray);
+    }
+
     public function multiplePicker(Closure | bool $multiplePicker = true): Flatpickr
     {
         $this->multiplePicker = $multiplePicker;
@@ -1638,9 +1814,8 @@ class Flatpickr extends Field
         if (filled($this->getAltInputClass())) {
             $attrs->put('altInputClass', $this->getAltInputClass());
         }
-        if (filled($this->getAllowInput())) {
-            $attrs->put('allowInput', FilamentFlatpickr::getBool($this->getAllowInput()));
-        }
+        // Always emit so the picker stays readonly unless allowInput() is opted in
+        $attrs->put('allowInput', FilamentFlatpickr::getBool($this->getAllowInput()));
         if (filled($this->getAllowInvalidPreload())) {
             $attrs->put('allowInvalidPreload', FilamentFlatpickr::getBool($this->getAllowInvalidPreload()));
         }
@@ -1700,6 +1875,12 @@ class Flatpickr extends Field
             if ($isRange) {
                 $attrs->put('mode', FlatpickrMode::RANGE->value);
             }
+        }
+        if ($this->hasRangeEndField()) {
+            $attrs->put('rangeEnd', true);
+        }
+        if ($this->isAsArray() && ! $this->hasRangeEndField()) {
+            $attrs->put('asArray', true);
         }
         if (filled($this->isMultiplePicker())) {
             $attrs->put('multiplePicker', ($isMultiple = FilamentFlatpickr::getBool($this->isMultiplePicker())));

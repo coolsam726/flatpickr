@@ -85,6 +85,15 @@ it('maps configured options to flatpickr attributes', function () {
     ]);
 });
 
+it('emits allowInput false by default so inputs stay picker-only', function () {
+    $component = Flatpickr::make('date');
+
+    expect($component->getAllowInput())->toBeFalse()
+        ->and($component->getFlatpickrAttributes())->toMatchArray([
+            'allowInput' => false,
+        ]);
+});
+
 it('maps year picker attributes including alt format fallback', function () {
     $component = Flatpickr::make('year')->yearPicker()->displayFormat('Y');
 
@@ -92,6 +101,7 @@ it('maps year picker attributes including alt format fallback', function () {
         'yearPicker' => true,
         'dateFormat' => 'Y',
         'altFormat' => 'Y',
+        'allowInput' => false,
     ]);
 });
 

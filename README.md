@@ -64,7 +64,7 @@ One component covers every Flatpickr mode you need:
 |------|--------|----------------|
 | Date | `Flatpickr::make('date')` | `Y-m-d` |
 | Date & time | `->time(true)` or `->timePicker()` | `Y-m-d H:i` / `H:i` |
-| Range | `->rangePicker()` | array of date strings, or two fields with `->rangeEnd()` |
+| Range | `->rangePicker()` | joined string by default; `->asArray()` for `['start', 'end']`; or two fields with `->rangeEnd()` |
 | Multiple dates | `->multiplePicker()` | array of date strings |
 | Week | `->weekPicker()` | `W Y` |
 | Month | `->monthPicker()` | `Y-m` |
@@ -80,6 +80,7 @@ Flatpickr::make('week_number')->weekPicker()->format('W Y');
 Flatpickr::make('month')->monthPicker()->format('Y-m')->displayFormat('F Y');
 Flatpickr::make('year')->yearPicker();
 Flatpickr::make('range')->rangePicker();
+Flatpickr::make('range_array')->rangePicker()->asArray(); // live state: ['2026-01-01', '2026-12-31']
 Flatpickr::make('starts_at')->rangePicker()->rangeEnd('ends_at')->format('Y-m-d');
 Flatpickr::make('occupied_slots')->multiplePicker()->format('Y-m-d')->displayFormat('F j, Y');
 ```
@@ -87,6 +88,8 @@ Flatpickr::make('occupied_slots')->multiplePicker()->format('Y-m-d')->displayFor
 ## Configuration
 
 Most fluent methods mirror [Flatpickr's options](https://flatpickr.js.org/options/). The API is inspired by [Filament's date/time fields](https://filamentphp.com/docs/4.x/forms/overview) and works as a drop-in alternative with Flatpickr-specific behaviour.
+
+Inputs are **readonly by default** (picker-only). Call `->allowInput()` when users should type dates as well.
 
 ```php
 use Coolsam\Flatpickr\Enums\FlatpickrMode;
@@ -97,7 +100,7 @@ use Coolsam\Flatpickr\Forms\Components\Flatpickr;
 Flatpickr::make('event_date')
     ->format('Y-m-d')
     ->displayFormat('F j, Y')
-    ->allowInput()
+    ->allowInput() // optional: enable typing; omit for picker-only
     ->altInput()
     ->minDate(fn () => today()->startOfYear())
     ->maxDate(fn () => today())
@@ -127,15 +130,32 @@ See the [Flatpickr documentation](https://flatpickr.js.org/options/) for details
 
 ## State types
 
-| Picker | Dehydrated state |
-|--------|------------------|
-| Date, time, week, month, year | `string` or `CarbonInterface` |
-| Range, multiple | `array` of date strings or `CarbonInterface` instances |
-| Range with `->rangeEnd('ends_at')` | Two separate fields: start and end strings or `CarbonInterface` instances |
+| Picker | Live form state | Dehydrated state |
+|--------|-----------------|------------------|
+| Date, time, week, month, year | `string` | `string` or `CarbonInterface` |
+| Range (default) | Joined string, e.g. `"2026-01-01 to 2026-12-31"` | `array` of two date strings |
+| Range with `->asArray()` | `['2026-01-01', '2026-12-31']` | Same array (parsed/formatted) |
+| Multiple | Joined string (conjunction) | `array` of date strings |
+| Range with `->rangeEnd('ends_at')` | Start-only on the field + end-only on `ends_at` | Two separate field values |
 
-### Split range across two fields
+### Range as an array (`asArray`)
 
-When your model uses separate `starts_at` and `ends_at` columns, bind the range picker to the start field and name the end field explicitly. One picker is shown; both attributes are hydrated, synced live, and dehydrated on save.
+By default the picker binds a single joined string while you edit. Opt into an **array of two dates** for live Livewire state (and hydration) with `->asArray()`:
+
+```php
+Flatpickr::make('booking_period')
+    ->rangePicker()
+    ->asArray()
+    ->format('Y-m-d');
+
+// Live + dehydrated: ['2026-01-01', '2026-12-31']
+```
+
+Use this when you want `$get('booking_period')` / `afterStateUpdated` to see an array without waiting for dehydrate. Do not combine `asArray()` with `rangeEnd()` — split fields already store two scalars.
+
+### Split range across two fields (`rangeEnd`)
+
+When your model uses separate `starts_at` and `ends_at` columns, bind the range picker to the start field and name the end field explicitly. The package renders a **grouped Start | End pair** that shares **one** range calendar. Do not add a second Flatpickr on `ends_at`.
 
 ```php
 Flatpickr::make('starts_at')
@@ -145,11 +165,20 @@ Flatpickr::make('starts_at')
     ->format('Y-m-d');
 ```
 
-Do not add a second Flatpickr on `ends_at`. Validation rules on `ends_at` (for example `after:starts_at`) still work because the end value is kept in sync while the user selects a range.
+#### Dual-input behaviour
+
+| Focus | Calendar behaviour |
+|-------|--------------------|
+| **Start** | Always a **fresh** two-click range (selection cleared in the picker; Livewire unchanged until a complete range is chosen). |
+| **End** (start set) | Start is armed; the next click sets **end** only. Calendar jumps to the **end** month when end is set, otherwise the **start** month. |
+| **End** (start empty) | Same as a fresh pick; calendar opens on **today**. |
+| Close mid-range | Incomplete picks do not change Livewire; Start/End **displays** revert to the committed state. |
+
+Validation rules on `ends_at` (for example `after:starts_at`) still work because the end value is kept in sync while the user selects a complete range. Datetime ranges keep each date’s own time when the user picks in reverse chronological order.
 
 #### Date & time range
 
-Use `->time(true)` with a format that includes hours and minutes. `displayFormat()` controls what the user sees in the input (Flatpickr tokens, not PHP `date()` tokens). Storage and dehydration still use `format()`.
+Use `->time(true)` with a format that includes hours and minutes. `displayFormat()` controls what the user sees in the inputs (Flatpickr tokens, not PHP `date()` tokens). Storage and dehydration still use `format()`.
 
 ```php
 Flatpickr::make('starts_at')
@@ -158,13 +187,17 @@ Flatpickr::make('starts_at')
     ->rangeEnd('ends_at')
     ->time(true)
     ->format('Y-m-d H:i')              // saved to starts_at / ends_at
-    ->displayFormat('M j, Y h:i K')    // e.g. Jun 14, 2024 7:00 AM to Jun 17, 2024 5:00 PM
+    ->displayFormat('M j, Y h:i K')    // e.g. Jun 14, 2024 7:00 AM
     ->rangeSeparator(' to ');
 ```
 
-Ensure your model casts both columns as `datetime`. The picker UI lets you choose a date and time for each end of the range in one calendar.
+Ensure your model casts both columns as `datetime`.
 
 See [RFC 0001](rfcs/0001-split-range-end-field.md) for the full design.
+
+### Input editing (`allowInput`)
+
+Flatpickr inputs are **readonly by default** so values come from the picker. Call `->allowInput()` when users should type as well (display and value formats are both accepted where typed input is enabled).
 
 ## Themes
 

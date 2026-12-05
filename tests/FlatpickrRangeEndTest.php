@@ -58,6 +58,35 @@ it('keeps single-field dehydration when no range end field is configured', funct
     ]);
 });
 
+it('hydrates range state as an array when asArray is enabled', function () {
+    $component = StatefulFlatpickr::make('range')
+        ->rangePicker()
+        ->asArray()
+        ->format('Y-m-d')
+        ->rangeSeparator(' to ');
+
+    $component->hydrateFlatpickr($component, ['2024-06-01', '2024-06-15']);
+
+    expect($component->hydratedState)->toBe(['2024-06-01', '2024-06-15'])
+        ->and($component->isAsArray())->toBeTrue()
+        ->and($component->getFlatpickrAttributes())->toMatchArray(['asArray' => true]);
+});
+
+it('normalizes a joined range string into an array when asArray is enabled', function () {
+    $component = Flatpickr::make('range')
+        ->rangePicker()
+        ->asArray()
+        ->format('Y-m-d')
+        ->rangeSeparator(' to ');
+
+    $method = new ReflectionMethod($component, 'normalizeSortedRangeState');
+
+    expect($method->invoke($component, '2024-06-15 to 2024-06-01'))->toBe([
+        '2024-06-01',
+        '2024-06-15',
+    ]);
+});
+
 it('hydrates split database values into a combined range string', function () {
     $component = StatefulFlatpickr::make('starts_at')
         ->rangePicker()
@@ -183,19 +212,21 @@ it('normalizes inverted range picker state after updates', function () {
     $field->state('2024-06-14 06:30 to 2024-06-14 06:10');
     $field->callAfterStateUpdated(false);
 
-    expect($field->getState())->toBe('2024-06-14 06:10 to 2024-06-14 06:30')
+    expect($field->getState())->toBe('2024-06-14 06:10')
+        ->and($livewire->data['starts_at'])->toBe('2024-06-14 06:10')
         ->and($livewire->data['ends_at'])->toBe('2024-06-14 06:30');
 });
 
 it('sorts inverted datetime ranges when hydrating separate database values', function () {
-    [, $field] = RangeEndTestForm::mount([
+    [$livewire, $field] = RangeEndTestForm::mount([
         'starts_at' => '2024-06-14 06:30',
         'ends_at' => '2024-06-14 06:10',
     ], useDatetime: true);
 
     $field->callAfterStateHydrated();
 
-    expect($field->getState())->toBe('2024-06-14 06:10 to 2024-06-14 06:30');
+    expect($field->getState())->toBe('2024-06-14 06:10')
+        ->and($livewire->data['ends_at'])->toBe('2024-06-14 06:30');
 });
 
 it('returns a single date unchanged when sorting range dates', function () {
@@ -392,26 +423,28 @@ it('builds regex patterns for all supported datetime format tokens', function ()
         ->and(preg_match($method->invoke(null, 'Y/m/d'), '2024/06/01'))->toBe(1);
 });
 
-it('hydrates an existing combined range string without re-merging separate values', function () {
-    [, $field] = RangeEndTestForm::mount([
+it('splits a legacy combined range string into start-only and end live state on hydrate', function () {
+    [$livewire, $field] = RangeEndTestForm::mount([
         'starts_at' => '2024-06-01 to 2024-06-15',
         'ends_at' => '2024-06-20',
     ]);
 
     $field->callAfterStateHydrated();
 
-    expect($field->getState())->toBe('2024-06-01 to 2024-06-15');
+    expect($field->getState())->toBe('2024-06-01')
+        ->and($livewire->data['ends_at'])->toBe('2024-06-15');
 });
 
-it('hydrates separate start and end database values into a combined range string', function () {
-    [, $field] = RangeEndTestForm::mount([
+it('keeps separate start and end database values split in live state on hydrate', function () {
+    [$livewire, $field] = RangeEndTestForm::mount([
         'starts_at' => '2024-06-01',
         'ends_at' => '2024-06-15',
     ]);
 
     $field->callAfterStateHydrated();
 
-    expect($field->getState())->toBe('2024-06-01 to 2024-06-15');
+    expect($field->getState())->toBe('2024-06-01')
+        ->and($livewire->data['ends_at'])->toBe('2024-06-15');
 });
 
 it('hydrates only the start value when the end value is missing', function () {
@@ -424,7 +457,7 @@ it('hydrates only the start value when the end value is missing', function () {
     expect($field->getState())->toBe('2024-06-01');
 });
 
-it('syncs the range end field when the picker state is updated', function () {
+it('syncs start and end fields when a combined picker state is updated', function () {
     [$livewire, $field] = RangeEndTestForm::mount([
         'starts_at' => null,
         'ends_at' => null,
@@ -433,7 +466,9 @@ it('syncs the range end field when the picker state is updated', function () {
     $field->state('2024-06-01 to 2024-06-15');
     $field->callAfterStateUpdated(false);
 
-    expect($livewire->data['ends_at'])->toBe('2024-06-15');
+    expect($field->getState())->toBe('2024-06-01')
+        ->and($livewire->data['starts_at'])->toBe('2024-06-01')
+        ->and($livewire->data['ends_at'])->toBe('2024-06-15');
 });
 
 it('clears the range end field when the picker state is blank', function () {
@@ -448,7 +483,7 @@ it('clears the range end field when the picker state is blank', function () {
     expect($livewire->data['ends_at'])->toBeNull();
 });
 
-it('does not sync the range end field until both dates are selected', function () {
+it('does not overwrite the range end field when only the start date is present', function () {
     [$livewire, $field] = RangeEndTestForm::mount([
         'starts_at' => null,
         'ends_at' => '2024-06-17 17:00',
@@ -469,5 +504,18 @@ it('syncs datetime range end values without dropping the time component', functi
     $field->state('2024-06-14 07:00 to 2024-06-17 17:00');
     $field->callAfterStateUpdated(false);
 
-    expect($livewire->data['ends_at'])->toBe('2024-06-17 17:00');
+    expect($field->getState())->toBe('2024-06-14 07:00')
+        ->and($livewire->data['ends_at'])->toBe('2024-06-17 17:00');
+});
+
+it('dehydrates already-split live state without clearing the end sibling', function () {
+    [$livewire, $field] = RangeEndTestForm::mount([
+        'starts_at' => '2024-06-01',
+        'ends_at' => '2024-06-15',
+    ]);
+
+    expect($field->getStateToDehydrate('2024-06-01'))->toBe([
+        'data.starts_at' => '2024-06-01',
+        'data.ends_at' => '2024-06-15',
+    ])->and($livewire->data['ends_at'])->toBe('2024-06-15');
 });
